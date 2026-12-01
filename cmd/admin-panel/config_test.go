@@ -196,6 +196,11 @@ func unsetServerConfigEnvironment(t *testing.T) {
 		"VAULT_SERVER_SETUP_KEY",
 		"VAULT_SERVER_APP_NAME",
 		"ADMIN_PANEL_APP_NAME",
+		"VAULT_SERVER_BLOG_SMTP_HOST",
+		"VAULT_SERVER_BLOG_SMTP_PORT",
+		"VAULT_SERVER_BLOG_SMTP_USER",
+		"VAULT_SERVER_BLOG_SMTP_PASSWORD",
+		"VAULT_SERVER_BLOG_SMTP_FROM",
 	} {
 		value, exists := os.LookupEnv(key)
 		key := key
@@ -207,5 +212,34 @@ func unsetServerConfigEnvironment(t *testing.T) {
 			}
 		})
 		_ = os.Unsetenv(key)
+	}
+}
+
+func TestLoadServerConfigRejectsIncompleteBlogSMTP(t *testing.T) {
+	unsetServerConfigEnvironment(t)
+	t.Setenv("VAULT_SERVER_DB_PASSWORD", "valid-password")
+	t.Setenv("VAULT_SERVER_BLOG_SMTP_HOST", "127.0.0.1")
+	_, err := loadServerConfig([]string{"--env-file="})
+	if err == nil || !strings.Contains(err.Error(), "host and sender") {
+		t.Fatalf("loadServerConfig error = %v", err)
+	}
+}
+
+func TestLoadServerConfigLoadsBlogSMTP(t *testing.T) {
+	unsetServerConfigEnvironment(t)
+	t.Setenv("VAULT_SERVER_DB_PASSWORD", "valid-password")
+	t.Setenv("VAULT_SERVER_BLOG_SMTP_HOST", "127.0.0.1")
+	t.Setenv("VAULT_SERVER_BLOG_SMTP_PORT", "1025")
+	t.Setenv("VAULT_SERVER_BLOG_SMTP_USER", "test")
+	t.Setenv("VAULT_SERVER_BLOG_SMTP_PASSWORD", "secret")
+	t.Setenv("VAULT_SERVER_BLOG_SMTP_FROM", "blog@example.test")
+	config, err := loadServerConfig([]string{"--env-file="})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if config.BlogSMTPHost != "127.0.0.1" || config.BlogSMTPPort != "1025" ||
+		config.BlogSMTPUser != "test" || config.BlogSMTPPassword != "secret" ||
+		config.BlogSMTPFrom != "blog@example.test" {
+		t.Fatalf("blog SMTP config = %#v", config)
 	}
 }

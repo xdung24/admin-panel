@@ -12,6 +12,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"admin-panel/internal/blog"
 )
 
 var errHelpRequested = errors.New("help requested")
@@ -39,6 +41,11 @@ type serverConfig struct {
 	MTLSCAPool         *x509.CertPool
 	TrustedProxyRanges []*net.IPNet
 	SetupKey           string
+	BlogSMTPHost       string
+	BlogSMTPPort       string
+	BlogSMTPUser       string
+	BlogSMTPPassword   string
+	BlogSMTPFrom       string
 }
 
 func loadServerConfigFromProcess() (serverConfig, error) {
@@ -93,6 +100,18 @@ func loadServerConfig(args []string) (serverConfig, error) {
 	config.TLSCertPath = strings.TrimSpace(config.TLSCertPath)
 	config.TLSKeyPath = strings.TrimSpace(config.TLSKeyPath)
 	config.SetupKey = os.Getenv("VAULT_SERVER_SETUP_KEY")
+	config.BlogSMTPHost = strings.TrimSpace(envDefault("VAULT_SERVER_BLOG_SMTP_HOST", ""))
+	config.BlogSMTPPort = strings.TrimSpace(envDefault("VAULT_SERVER_BLOG_SMTP_PORT", "587"))
+	config.BlogSMTPUser = strings.TrimSpace(envDefault("VAULT_SERVER_BLOG_SMTP_USER", ""))
+	config.BlogSMTPPassword = os.Getenv("VAULT_SERVER_BLOG_SMTP_PASSWORD")
+	config.BlogSMTPFrom = strings.TrimSpace(envDefault("VAULT_SERVER_BLOG_SMTP_FROM", ""))
+	if _, _, err := blog.NewSMTPSender(blog.SMTPConfig{
+		Host: config.BlogSMTPHost, Port: config.BlogSMTPPort,
+		User: config.BlogSMTPUser, Password: config.BlogSMTPPassword,
+		From: config.BlogSMTPFrom,
+	}); err != nil {
+		return serverConfig{}, err
+	}
 
 	if (config.TLSCertPath == "") != (config.TLSKeyPath == "") {
 		return serverConfig{}, fmt.Errorf("--tls-cert and --tls-key must either both be set or both be omitted")

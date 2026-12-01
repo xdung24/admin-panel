@@ -84,16 +84,22 @@ management endpoints return 404.
 
 Administrators can create, update, publish, and delete blog posts from
 `/blog.html`. Blog content is encapsulated in `internal/blog`; the command
-package only supplies the existing session, audit, and secret-store
-dependencies.
+package only supplies the existing session, audit, mail, and encrypted
+secret-store dependencies. Published posts are available at `/blog/site` and
+at GoBlog-style `/{post-type}/{year}/{month}/{day}/{slug}` permalinks. The
+public extension also provides search, tag and post-type filtering, RSS at
+`/blog/feed.xml`, and a sitemap at `/blog/sitemap.xml`.
 
 The Blog post model, Markdown pipeline, preview behavior, permalink structure,
 post types, and tags are adapted from
 [GoBlog](https://github.com/goblogplatform/GoBlog). The imported portions are
 Apache-2.0 licensed and retain their upstream license and notices in
 `internal/blog/LICENSE-GOBLOG` and `internal/blog/NOTICE`. Gin, GORM, GoBlog's
-independent authentication, plugin runtime, and standalone server were not
-imported.
+independent authentication, plugin runtime, themes, external upload system,
+and standalone server were not imported. The admin panel's existing SQLite
+databases, sessions, MFA, authorization, audit logging, and backup behavior
+remain authoritative. MySQL and PostgreSQL support is intentionally absent,
+as are GitHub OAuth and GitHub Actions CI/CD.
 
 The management UI supports Markdown, post types, author metadata, tags, SEO
 descriptions, generated excerpts, publication state, and optimistic-locking
@@ -107,7 +113,26 @@ server data. Edits use secret compare-and-set semantics to prevent one
 administrator from silently overwriting a newer version. Blog list and edit
 operations validate the stored post against its secret path and reject corrupt
 or mismatched records. Drafts are visible only in the admin web application;
-published posts are exposed through the token-authenticated Blog API.
+published posts are exposed on the public Blog pages and through the
+token-authenticated Blog API. Drafts are never returned by either public or
+managed API list/detail responses.
+
+Optional SMTP configuration enables a delivery test from the Blog editor:
+
+```dotenv
+VAULT_SERVER_BLOG_SMTP_HOST=127.0.0.1
+VAULT_SERVER_BLOG_SMTP_PORT=1025
+VAULT_SERVER_BLOG_SMTP_FROM=blog@example.test
+# Optional for relays requiring authentication:
+# VAULT_SERVER_BLOG_SMTP_USER=
+# VAULT_SERVER_BLOG_SMTP_PASSWORD=
+```
+
+The host and sender must be configured together. Port `465` uses implicit TLS;
+other ports use Go's STARTTLS behavior when offered. The focused tests use an
+in-process fake SMTP server on a loopback port, so no external mail service is
+required. For a manual local sink, point the variables at any SMTP-capture
+tool listening on a test port, then use **SMTP test** on `/blog.html`.
 
 ## Engines
 

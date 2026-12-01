@@ -53,8 +53,19 @@
       </div>
       <button id="new-post" type="button">New post</button>
     </div>
+    <p><a href="/blog/site">View published blog</a> &middot; <a href="/blog/feed.xml">Public RSS</a></p>
     <ul id="posts" class="blog-list" aria-live="polite"></ul>
   </section>
+  {{if .MailConfigured}}
+  <section class="panel">
+    <h2 class="section-label">SMTP test</h2>
+    <form id="mail-test-form">
+      <label for="test-email">Send a test message to</label>
+      <input id="test-email" type="email" autocomplete="email" required>
+      <button type="submit">Send test email</button>
+    </form>
+  </section>
+  {{end}}
   <section id="editor" class="panel blog-form" hidden>
     <div class="blog-meta">
       <h2 id="editor-title">New post</h2>
@@ -229,6 +240,21 @@ function renderPreview() {
   }).join('');
 }
 document.getElementById('content').addEventListener('input', renderPreview);
+const mailTestForm = document.getElementById('mail-test-form');
+if (mailTestForm) {
+  mailTestForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    try {
+      await api('/v1/blog/mail/test', {
+        method: 'POST',
+        body: JSON.stringify({to: document.getElementById('test-email').value})
+      });
+      window.vaultNotify.success('Test email sent');
+    } catch (error) {
+      errorBox.textContent = error.message;
+    }
+  });
+}
 refresh();
 </script>
 </body>

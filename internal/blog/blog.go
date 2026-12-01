@@ -86,11 +86,12 @@ type postRequest struct {
 }
 
 type PageOptions struct {
-	AppName      string
-	HasOperators bool
-	HasBackup    bool
-	Timezone     string
-	EnforceMTLS  bool
+	AppName        string
+	HasOperators   bool
+	HasBackup      bool
+	Timezone       string
+	EnforceMTLS    bool
+	MailConfigured bool
 }
 
 //go:embed *.gohtml
@@ -321,6 +322,42 @@ func (h *Handler) readPost(path string) (Post, error) {
 		return Post{}, err
 	}
 	post.Version = version
+	return post, nil
+}
+
+func (h *Handler) publishedPosts() ([]Post, error) {
+	paths, err := h.deps.ListSecrets()
+	if err != nil {
+		return nil, err
+	}
+	posts := make([]Post, 0, len(paths))
+	for _, path := range paths {
+		post, err := h.readPost(path)
+		if err != nil {
+			return nil, err
+		}
+		if post.Status == "published" {
+			posts = append(posts, post)
+		}
+	}
+	return FilterPosts(posts, "", "", ""), nil
+}
+
+func (h *Handler) PublishedPosts() ([]Post, error) {
+	return h.publishedPosts()
+}
+
+func (h *Handler) PublishedPost(slug string) (Post, error) {
+	if !ValidSlug(slug) {
+		return Post{}, ErrNotFound
+	}
+	post, err := h.readPost(secretPath(slug))
+	if err != nil {
+		return Post{}, err
+	}
+	if post.Status != "published" {
+		return Post{}, ErrNotFound
+	}
 	return post, nil
 }
 

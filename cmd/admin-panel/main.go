@@ -80,6 +80,7 @@ type server struct {
 	backupEnabled     bool
 	blogEnabled       bool
 	blogHandler       *blog.Handler
+	blogMailer        blog.Mailer
 
 	mu                sync.Mutex
 	backupMu          sync.Mutex
@@ -431,6 +432,18 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	blogMailer, mailConfigured, err := blog.NewSMTPSender(blog.SMTPConfig{
+		Host: config.BlogSMTPHost, Port: config.BlogSMTPPort,
+		User: config.BlogSMTPUser, Password: config.BlogSMTPPassword,
+		From: config.BlogSMTPFrom,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	blogMailSender := blog.Mailer(nil)
+	if mailConfigured {
+		blogMailSender = blogMailer
+	}
 
 	// Web server initialization.
 	s := &server{
@@ -452,6 +465,7 @@ func main() {
 		logWriter:      logWriter,
 		backupEnabled:  backupEnabled,
 		blogEnabled:    blogEnabled,
+		blogMailer:     blogMailSender,
 		backupConfig: serverBackupConfig{
 			dataDir:        config.DataDir,
 			backupDir:      config.BackupDir,
@@ -573,6 +587,7 @@ func main() {
 	mux.HandleFunc("GET /v1/blog/posts/{slug}", s.getBlogPost)
 	mux.HandleFunc("PUT /v1/blog/posts/{slug}", s.putBlogPost)
 	mux.HandleFunc("DELETE /v1/blog/posts/{slug}", s.deleteBlogPost)
+	mux.HandleFunc("POST /v1/blog/mail/test", s.testBlogMail)
 	mux.HandleFunc("POST /v1/blog/tokens", s.createAPIToken)
 	mux.HandleFunc("GET /v1/blog/tokens", s.listAPITokens)
 	mux.HandleFunc("DELETE /v1/blog/tokens/{id}", s.revokeAPIToken)
@@ -613,6 +628,11 @@ func main() {
 	mux.HandleFunc("GET /api/blog/v1/posts/{slug}", s.getBlogAPI)
 	mux.HandleFunc("GET /api/blog/v1/feed.xml", s.blogFeed)
 	mux.HandleFunc("GET /api/blog/v1/sitemap.xml", s.blogSitemap)
+	mux.HandleFunc("GET /blog/site", s.serveBlogSite)
+	mux.HandleFunc("GET /blog/tag/{tag}", s.serveBlogSite)
+	mux.HandleFunc("GET /blog/feed.xml", s.blogPublicFeed)
+	mux.HandleFunc("GET /blog/sitemap.xml", s.blogPublicSitemap)
+	mux.HandleFunc("GET /{postType}/{year}/{month}/{day}/{slug}", s.servePublicBlogPost)
 
 	mux.HandleFunc("/", s.serveHome)
 
@@ -2957,10 +2977,11 @@ func (s *server) serveBlog(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.blogHandler.RenderPage(w, blog.PageOptions{
-		AppName:      s.appName,
-		HasOperators: s.operatorDB != nil,
-		HasBackup:    s.backupEnabled,
-		Timezone:     sessionTimezone(session),
+		AppName:        s.appName,
+		HasOperators:   s.operatorDB != nil,
+		HasBackup:      s.backupEnabled,
+		Timezone:       sessionTimezone(session),
+		MailConfigured: s.blogMailer != nil,
 	}); err != nil {
 		http.Error(w, "internal server error", http.StatusInternalServerError)
 	}

@@ -191,3 +191,63 @@ func TestGoBlogDerivedPostRenderingAndFiltering(t *testing.T) {
 		t.Fatalf("filtered posts = %#v", filtered)
 	}
 }
+
+func TestRenderSiteListsOnlyPublishedMatchingPosts(t *testing.T) {
+	posts := []Post{
+		{
+			Slug: "release", Title: "Release", Content: "**Go**", Status: "published",
+			Tags: []string{"release"}, PostType: "notes", CreatedAt: 1704153600,
+			UpdatedAt: 1704153600, PublishedAt: 1704153600,
+		},
+		{
+			Slug: "private-draft", Title: "Private", Content: "Draft", Status: "draft",
+			CreatedAt: 1704153600, UpdatedAt: 1704153600,
+		},
+	}
+	handler := NewHandler(Dependencies{
+		ListSecrets: func() ([]string, error) {
+			return []string{"posts/release", "posts/private-draft"}, nil
+		},
+		ReadSecret: func(path string) ([]byte, int64, error) {
+			for _, post := range posts {
+				if "posts/"+post.Slug == path {
+					data, _ := json.Marshal(post)
+					return data, 1, nil
+				}
+			}
+			return nil, 0, ErrNotFound
+		},
+	})
+	response := httptest.NewRecorder()
+
+	if err := handler.RenderSite(response, SiteOptions{
+		AppName: "Example", Query: "go", Tag: "release", Origin: "https://example.test",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	body := response.Body.String()
+	for _, expected := range []string{"Release", "/notes/2024/01/02/release", "Go"} {
+		if !strings.Contains(body, expected) {
+			t.Errorf("site missing %q", expected)
+		}
+	}
+	if strings.Contains(body, "Private") {
+		t.Error("site exposed draft post")
+	}
+}
+
+func TestMatchPermalinkRejectsChangedDateAndType(t *testing.T) {
+	post := Post{
+		Slug: "release", PostType: "notes", Status: "published",
+		PublishedAt: 1704153600,
+	}
+	if !MatchPermalink(post, "notes", "2024", "01", "02", "release") {
+		t.Fatal("valid permalink did not match")
+	}
+	if MatchPermalink(post, "posts", "2024", "01", "02", "release") {
+		t.Fatal("post type mismatch was accepted")
+	}
+	if MatchPermalink(post, "notes", "2024", "01", "03", "release") {
+		t.Fatal("date mismatch was accepted")
+	}
+}

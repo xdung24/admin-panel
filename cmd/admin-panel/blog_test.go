@@ -2,6 +2,7 @@ package main
 
 import (
 	"database/sql"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -23,6 +24,10 @@ func TestBlogExtensionRoutesReturnNotFoundWhenDisabled(t *testing.T) {
 		{"token page", "/blog/tokens.html", s.serveBlogTokens},
 		{"token list", "/v1/blog/tokens", s.listAPITokens},
 		{"token API", "/api/blog/v1/posts", s.listBlogAPI},
+		{"public site", "/blog/site", s.serveBlogSite},
+		{"public post", "/notes/2024/01/02/welcome", s.servePublicBlogPost},
+		{"public feed", "/blog/feed.xml", s.blogPublicFeed},
+		{"test mail", "/v1/blog/mail/test", s.testBlogMail},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -36,6 +41,24 @@ func TestBlogExtensionRoutesReturnNotFoundWhenDisabled(t *testing.T) {
 				t.Fatalf("status = %d, want %d", response.Code, http.StatusNotFound)
 			}
 		})
+	}
+}
+
+func TestBlogRequestOriginTrustsOnlyConfiguredProxy(t *testing.T) {
+	s := &server{}
+	request := httptest.NewRequest(http.MethodGet, "http://blog.example.test/blog/site", nil)
+	request.Header.Set("X-Forwarded-Proto", "https")
+	request.RemoteAddr = "203.0.113.10:1234"
+	if got := s.blogRequestOrigin(request); got != "http://blog.example.test" {
+		t.Fatalf("untrusted forwarded origin = %q", got)
+	}
+	_, trusted, err := net.ParseCIDR("203.0.113.0/24")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.trustedProxies = []*net.IPNet{trusted}
+	if got := s.blogRequestOrigin(request); got != "https://blog.example.test" {
+		t.Fatalf("trusted forwarded origin = %q", got)
 	}
 }
 

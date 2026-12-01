@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  {{if .Post.Description}}<meta name="description" content="{{.Post.Description}}">{{end}}
+  <link rel="canonical" href="{{.Origin}}{{.Post.Permalink}}">
+  <title>{{.Post.Title}} - {{.AppName}}</title>
+  <link rel="alternate" type="application/rss+xml" href="/blog/feed.xml" title="{{.AppName}} feed">
+  <style>
+    :root { --bg:#f7f5f0; --paper:#fff; --ink:#252525; --muted:#6a655f; --line:#ddd7ce; --accent:#245f4c; }
+    * { box-sizing:border-box; }
+    body { margin:0; color:var(--ink); background:var(--bg); font:17px/1.75 system-ui,sans-serif; }
+    a { color:var(--accent); }
+    header, main, footer { width:min(70rem, calc(100% - 3rem)); margin:auto; }
+    header { padding:2rem 0 1.2rem; border-bottom:1px solid var(--line); }
+    header a { color:inherit; text-decoration:none; }
+    nav { display:flex; justify-content:space-between; gap:1rem; }
+    article { background:var(--paper); border:1px solid var(--line); border-radius:.6rem; margin:2.5rem 0; padding:clamp(1.5rem,5vw,4rem); }
+    h1 { font-size:clamp(2.3rem,6vw,4.5rem); line-height:1.05; margin:0 0 1rem; }
+    .meta, footer { color:var(--muted); font-size:.9rem; }
+    img { max-width:100%; height:auto; }
+    pre { overflow:auto; background:#202321; color:#fff; padding:1rem; border-radius:.4rem; }
+    code { font-family:ui-monospace,monospace; }
+    blockquote { border-left:.25rem solid var(--line); margin-left:0; padding-left:1rem; color:var(--muted); }
+    table { width:100%; border-collapse:collapse; }
+    td, th { border:1px solid var(--line); padding:.45rem; text-align:left; }
+    .tags { display:flex; flex-wrap:wrap; gap:.5rem; }
+    .tag { background:#ece8df; border-radius:999px; padding:.2rem .65rem; text-decoration:none; }
+    footer { padding:1rem 0 3rem; }
+  </style>
+</head>
+<body>
+<header><nav><strong><a href="/blog/site">{{.AppName}}</a></strong><a href="/blog/site">All posts</a></nav></header>
+<main>
+  <article>
+    <h1>{{.Post.Title}}</h1>
+    <p class="meta">{{if .Post.Author}}By {{.Post.Author}} &middot; {{end}}{{.Post.PostType}} &middot; {{.Post.PublishedDate}}</p>
+    {{if .Post.Tags}}<p class="tags">{{range .Post.Tags}}<a class="tag" href="/blog/tag/{{.}}">#{{.}}</a>{{end}}</p>{{end}}
+    <div>{{.Post.Rendered}}</div>
+  </article>
+</main>
+<footer><a href="/blog/feed.xml">RSS</a> &middot; Powered by the Blog extension</footer>
+</body>
+</html>

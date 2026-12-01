@@ -8,3 +8,9 @@ Adapted portions include the post-domain preview/permalink concepts and the
 Markdown rendering approach from GoBlog's blog/post.go and blog/render.go.
 Those files were modified to use the admin panel's encrypted JSON storage,
 app-scoped access, and sanitized public output.
+
+Additional public listing, permalink, RSS/sitemap, SMTP message, and fake SMTP
+test concepts are adapted from GoBlog's blog and mail packages. The mail
+implementation is integrated only as an admin-managed delivery test. GitHub
+OAuth, non-SQLite database drivers, Gin, GORM, plugins, themes, standalone
+server code, and GitHub Actions workflows are not copied.

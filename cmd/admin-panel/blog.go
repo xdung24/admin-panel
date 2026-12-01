@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	stdmail "net/mail"
 	"strings"
 	"time"
 
@@ -208,6 +209,102 @@ func (s *server) deleteBlogPost(w http.ResponseWriter, r *http.Request) {
 	s.blogHandler.Delete(w, r)
 }
 
+func (s *server) testBlogMail(w http.ResponseWriter, r *http.Request) {
+	if !s.blogEnabled {
+		s.serveNotFound(w, r)
+		return
+	}
+	if !s.requireAdmin(w, r) {
+		return
+	}
+	if !s.requestIsHTTPS(r) {
+		writeJSON(w, http.StatusUpgradeRequired, map[string]string{"error": "HTTPS is required to test blog mail"})
+		return
+	}
+	if s.blogMailer == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "blog SMTP is not configured"})
+		return
+	}
+	var request struct {
+		To string `json:"to"`
+	}
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4*1024))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&request); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid test mail request"})
+		return
+	}
+	address, err := stdmail.ParseAddress(strings.TrimSpace(request.To))
+	if err != nil || address.Address != strings.TrimSpace(request.To) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "to must be a valid email address"})
+		return
+	}
+	if err := s.blogMailer.Send(address.Address, "Blog SMTP test", "The admin-panel Blog extension SMTP connection is working."); err != nil {
+		s.recordAuditEvent(r, "test_blog_mail", "failure", s.auditRequestActor(r, "web"), "web", "blog:mail", "delivery_error")
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "could not deliver test message"})
+		return
+	}
+	s.recordAuditEvent(r, "test_blog_mail", "success", s.auditRequestActor(r, "web"), "web", "blog:mail", "")
+	writeJSON(w, http.StatusOK, map[string]string{"status": "sent"})
+}
+
+func (s *server) serveBlogSite(w http.ResponseWriter, r *http.Request) {
+	if !s.blogEnabled {
+		s.serveNotFound(w, r)
+		return
+	}
+	tag := strings.TrimSpace(r.PathValue("tag"))
+	if tag == "" {
+		tag = strings.TrimSpace(r.URL.Query().Get("tag"))
+	}
+	if err := s.blogHandler.RenderSite(w, blog.SiteOptions{
+		AppName:  s.appName,
+		Query:    r.URL.Query().Get("q"),
+		Tag:      tag,
+		PostType: r.URL.Query().Get("type"),
+		Origin:   s.blogRequestOrigin(r),
+	}); err != nil {
+		s.handleBlogRenderError(w, r, err)
+	}
+}
+
+func (s *server) servePublicBlogPost(w http.ResponseWriter, r *http.Request) {
+	if !s.blogEnabled {
+		s.serveNotFound(w, r)
+		return
+	}
+	post, err := s.blogHandler.PublishedPost(r.PathValue("slug"))
+	if err != nil {
+		s.handleBlogRenderError(w, r, err)
+		return
+	}
+	if !blog.MatchPermalink(
+		post,
+		r.PathValue("postType"),
+		r.PathValue("year"),
+		r.PathValue("month"),
+		r.PathValue("day"),
+		r.PathValue("slug"),
+	) {
+		s.serveNotFound(w, r)
+		return
+	}
+	if err := s.blogHandler.RenderPublishedPost(w, post.Slug, blog.SiteOptions{
+		AppName: s.appName,
+		Origin:  s.blogRequestOrigin(r),
+	}); err != nil {
+		s.handleBlogRenderError(w, r, err)
+	}
+}
+
+func (s *server) handleBlogRenderError(w http.ResponseWriter, r *http.Request, err error) {
+	if errors.Is(err, blog.ErrNotFound) {
+		s.serveNotFound(w, r)
+		return
+	}
+	http.Error(w, "could not load blog", http.StatusInternalServerError)
+}
+
 func (s *server) blogAPIAccess(w http.ResponseWriter, r *http.Request) bool {
 	access, ok := s.apiSecretAccessForRequest(w, r)
 	if !ok {
@@ -358,7 +455,19 @@ func (s *server) blogFeed(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	origin := blogRequestOrigin(r)
+	s.renderBlogFeed(w, r, posts)
+}
+
+func (s *server) blogPublicFeed(w http.ResponseWriter, r *http.Request) {
+	posts, ok := s.publicBlogPosts(w, r)
+	if !ok {
+		return
+	}
+	s.renderBlogFeed(w, r, posts)
+}
+
+func (s *server) renderBlogFeed(w http.ResponseWriter, r *http.Request, posts []blog.PublicPost) {
+	origin := s.blogRequestOrigin(r)
 	items := make([]blogRSSItem, 0, len(posts))
 	for _, post := range posts {
 		published := time.Unix(post.PublishedAt, 0).UTC()
@@ -371,7 +480,7 @@ func (s *server) blogFeed(w http.ResponseWriter, r *http.Request) {
 		Version: "2.0",
 		Channel: blogRSSChannel{
 			Title:       s.appName + " Blog",
-			Link:        origin + "/api/blog/v1/feed.xml",
+			Link:        origin + "/blog/site",
 			Description: "Published posts from " + s.appName,
 			Items:       items,
 		},
@@ -397,7 +506,19 @@ func (s *server) blogSitemap(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	origin := blogRequestOrigin(r)
+	s.renderBlogSitemap(w, r, posts)
+}
+
+func (s *server) blogPublicSitemap(w http.ResponseWriter, r *http.Request) {
+	posts, ok := s.publicBlogPosts(w, r)
+	if !ok {
+		return
+	}
+	s.renderBlogSitemap(w, r, posts)
+}
+
+func (s *server) renderBlogSitemap(w http.ResponseWriter, r *http.Request, posts []blog.PublicPost) {
+	origin := s.blogRequestOrigin(r)
 	urls := make([]blogSitemapURL, 0, len(posts))
 	for _, post := range posts {
 		urls = append(urls, blogSitemapURL{
@@ -467,9 +588,26 @@ func (s *server) publishedBlogPosts(w http.ResponseWriter, r *http.Request) ([]b
 	return result, true
 }
 
-func blogRequestOrigin(r *http.Request) string {
+func (s *server) publicBlogPosts(w http.ResponseWriter, r *http.Request) ([]blog.PublicPost, bool) {
+	if !s.blogEnabled {
+		s.serveNotFound(w, r)
+		return nil, false
+	}
+	posts, err := s.blogHandler.PublishedPosts()
+	if err != nil {
+		http.Error(w, "could not read blog feed", http.StatusInternalServerError)
+		return nil, false
+	}
+	result := make([]blog.PublicPost, len(posts))
+	for index := range posts {
+		result[index] = posts[index].Public()
+	}
+	return result, true
+}
+
+func (s *server) blogRequestOrigin(r *http.Request) string {
 	scheme := "http"
-	if r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https" {
+	if s.requestIsHTTPS(r) {
 		scheme = "https"
 	}
 	return scheme + "://" + r.Host
