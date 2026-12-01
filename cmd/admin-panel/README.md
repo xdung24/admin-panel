@@ -19,18 +19,33 @@ Existing single-value secrets databases are migrated to version 1 at startup.
 
 The bundled mkcert helper creates a certificate for `localhost`, `127.0.0.1`, and `::1` if no certificate/key pair exists. Install its local CA once if you want browsers and clients to trust the development certificate:
 
-```bash
+Windows:
+
+```powershell
 scripts\build.cmd
 bin\mkcert.exe -install
 scripts\start.cmd
 ```
 
+Linux:
+
+```bash
+bash scripts/build.sh
+bin/mkcert -install
+bash scripts/start.sh
+```
+
 Open `https://localhost:9200/`. The server certificate and key are stored in
-`data/cert/localhost.pem` and `data/cert/localhost-key.pem`. The directory is
-restricted to mode `0700`, and both files to `0600`. Keep the local CA private
+`scripts/data/cert/localhost.pem` and `scripts/data/cert/localhost-key.pem`. On
+Linux, the directory is restricted to mode `0700`, and both files to `0600`.
+Windows startup restricts access using `icacls`. Keep the local CA private
 key in its CA root directory protected.
 
-The startup script uses `tests/data/vault.db`, `tests/data/vault.db.key`, and generates a setup key only until the first account is created.
+The startup scripts use `scripts/data/vault.db` and `scripts/data/vault-secrets.db`,
+with backups under `scripts/backup/`, and explicitly enable local HTTP on port
+9201 alongside HTTPS on port 9200. Set `VAULT_SERVER_DB_PASSWORD` to override the
+development-only default password `local-development-password`. A setup key is
+generated only until the first account is created.
 
 An unconfigured server allows initial administrator setup for 20 minutes. The setup window is stored in the database, so restarting the server does not reset it. After expiry, the setup page returns `423 Locked` until an administrator resets the unconfigured server's database state.
 
