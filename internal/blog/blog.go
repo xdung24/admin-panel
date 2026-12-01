@@ -40,23 +40,49 @@ type Handler struct {
 }
 
 type Post struct {
-	Slug        string `json:"slug"`
-	Title       string `json:"title"`
-	Excerpt     string `json:"excerpt"`
-	Content     string `json:"content"`
-	Status      string `json:"status"`
-	CreatedAt   int64  `json:"created_at"`
-	UpdatedAt   int64  `json:"updated_at"`
-	PublishedAt int64  `json:"published_at,omitempty"`
-	Version     int64  `json:"version"`
+	Slug        string   `json:"slug"`
+	Title       string   `json:"title"`
+	Excerpt     string   `json:"excerpt"`
+	Content     string   `json:"content"`
+	Status      string   `json:"status"`
+	Author      string   `json:"author,omitempty"`
+	Description string   `json:"description,omitempty"`
+	Tags        []string `json:"tags,omitempty"`
+	PostType    string   `json:"post_type"`
+	CreatedAt   int64    `json:"created_at"`
+	UpdatedAt   int64    `json:"updated_at"`
+	PublishedAt int64    `json:"published_at,omitempty"`
+	Version     int64    `json:"version"`
+}
+
+type PublicPost struct {
+	Slug        string   `json:"slug"`
+	Title       string   `json:"title"`
+	Excerpt     string   `json:"excerpt"`
+	Content     string   `json:"content"`
+	HTML        string   `json:"html"`
+	Status      string   `json:"status"`
+	Author      string   `json:"author,omitempty"`
+	Description string   `json:"description,omitempty"`
+	Tags        []string `json:"tags,omitempty"`
+	PostType    string   `json:"post_type"`
+	Permalink   string   `json:"permalink"`
+	CreatedAt   int64    `json:"created_at"`
+	UpdatedAt   int64    `json:"updated_at"`
+	PublishedAt int64    `json:"published_at,omitempty"`
+	Version     int64    `json:"version"`
 }
 
 type postRequest struct {
-	Title   string `json:"title"`
-	Excerpt string `json:"excerpt"`
-	Content string `json:"content"`
-	Status  string `json:"status"`
-	Version *int64 `json:"version,omitempty"`
+	Title       string   `json:"title"`
+	Excerpt     string   `json:"excerpt"`
+	Content     string   `json:"content"`
+	Status      string   `json:"status"`
+	Author      string   `json:"author"`
+	Description string   `json:"description"`
+	Tags        []string `json:"tags"`
+	PostType    string   `json:"post_type"`
+	Version     *int64   `json:"version,omitempty"`
 }
 
 type PageOptions struct {
@@ -185,6 +211,10 @@ func (h *Handler) Put(w http.ResponseWriter, r *http.Request) {
 	request.Excerpt = strings.TrimSpace(request.Excerpt)
 	request.Content = strings.TrimSpace(request.Content)
 	request.Status = strings.TrimSpace(request.Status)
+	request.Author = strings.TrimSpace(request.Author)
+	request.Description = strings.TrimSpace(request.Description)
+	request.PostType = normalizePostType(request.PostType)
+	request.Tags = normalizeTags(request.Tags)
 	if err := validatePostRequest(request); err != nil {
 		h.audit(r, "update_blog_post", "failure", "invalid_post:"+slug)
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
@@ -192,13 +222,17 @@ func (h *Handler) Put(w http.ResponseWriter, r *http.Request) {
 	}
 	now := time.Now().UTC().Unix()
 	post := Post{
-		Slug:      slug,
-		Title:     request.Title,
-		Excerpt:   request.Excerpt,
-		Content:   request.Content,
-		Status:    request.Status,
-		CreatedAt: now,
-		UpdatedAt: now,
+		Slug:        slug,
+		Title:       request.Title,
+		Excerpt:     request.Excerpt,
+		Content:     request.Content,
+		Status:      request.Status,
+		Author:      request.Author,
+		Description: request.Description,
+		Tags:        request.Tags,
+		PostType:    request.PostType,
+		CreatedAt:   now,
+		UpdatedAt:   now,
 	}
 	path := secretPath(slug)
 	previous, err := h.readPost(path)
@@ -300,6 +334,23 @@ func validatePostRequest(request postRequest) error {
 	if request.Content == "" || len(request.Content) > 100000 {
 		return errors.New("content must contain between 1 and 100000 characters")
 	}
+	if len(request.Author) > 100 {
+		return errors.New("author must not exceed 100 characters")
+	}
+	if len(request.Description) > 300 {
+		return errors.New("description must not exceed 300 characters")
+	}
+	if len(request.Tags) > 20 {
+		return errors.New("a post can have at most 20 tags")
+	}
+	for _, tag := range request.Tags {
+		if !validSlug.MatchString(tag) {
+			return errors.New("tags must use lowercase letters, numbers, or hyphens")
+		}
+	}
+	if !validSlug.MatchString(request.PostType) {
+		return errors.New("post_type must use lowercase letters, numbers, or hyphens")
+	}
 	if !allowedState[request.Status] {
 		return errors.New("status must be draft or published")
 	}
@@ -309,7 +360,73 @@ func validatePostRequest(request postRequest) error {
 func validateStoredPost(post Post) error {
 	return validatePostRequest(postRequest{
 		Title: post.Title, Excerpt: post.Excerpt, Content: post.Content, Status: post.Status,
+		Author: post.Author, Description: post.Description, Tags: post.Tags,
+		PostType: normalizePostType(post.PostType),
 	})
+}
+
+func normalizeTags(values []string) []string {
+	seen := make(map[string]bool, len(values))
+	tags := make([]string, 0, len(values))
+	for _, value := range values {
+		tag := strings.ToLower(strings.TrimSpace(value))
+		if tag != "" && !seen[tag] {
+			seen[tag] = true
+			tags = append(tags, tag)
+		}
+	}
+	sort.Strings(tags)
+	return tags
+}
+
+func normalizePostType(value string) string {
+	value = strings.ToLower(strings.TrimSpace(value))
+	if value == "" {
+		return "posts"
+	}
+	return value
+}
+
+func FilterPosts(posts []Post, query, tag, postType string) []Post {
+	query = strings.ToLower(strings.TrimSpace(query))
+	tag = strings.ToLower(strings.TrimSpace(tag))
+	requestedPostType := strings.ToLower(strings.TrimSpace(postType))
+	filtered := make([]Post, 0, len(posts))
+	for _, post := range posts {
+		if tag != "" && !contains(post.Tags, tag) {
+			continue
+		}
+		if requestedPostType != "" && normalizePostType(post.PostType) != requestedPostType {
+			continue
+		}
+		if query != "" {
+			haystack := strings.ToLower(strings.Join([]string{
+				post.Title, post.Excerpt, post.Content, post.Author,
+				strings.Join(post.Tags, " "),
+			}, " "))
+			if !strings.Contains(haystack, query) {
+				continue
+			}
+		}
+		filtered = append(filtered, post)
+	}
+	sort.Slice(filtered, func(i, j int) bool {
+		left, right := filtered[i].PublishedAt, filtered[j].PublishedAt
+		if left == right {
+			left, right = filtered[i].UpdatedAt, filtered[j].UpdatedAt
+		}
+		return left > right
+	})
+	return filtered
+}
+
+func contains(values []string, target string) bool {
+	for _, value := range values {
+		if value == target {
+			return true
+		}
+	}
+	return false
 }
 
 func secretPath(slug string) string {

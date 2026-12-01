@@ -3,6 +3,7 @@ package main
 import (
 	"database/sql"
 	"encoding/json"
+	"encoding/xml"
 	"errors"
 	"fmt"
 	"net/http"
@@ -267,8 +268,22 @@ func (s *server) listBlogAPI(w http.ResponseWriter, r *http.Request) {
 			posts = append(posts, post)
 		}
 	}
+	if err := rows.Err(); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not list blog posts"})
+		return
+	}
+	posts = blog.FilterPosts(
+		posts,
+		r.URL.Query().Get("q"),
+		r.URL.Query().Get("tag"),
+		r.URL.Query().Get("type"),
+	)
+	publicPosts := make([]blog.PublicPost, len(posts))
+	for index := range posts {
+		publicPosts[index] = posts[index].Public()
+	}
 	s.recordAuditEvent(r, "list_blog_posts", "success", s.auditRequestActor(r, "api"), "api", "blog:posts", "")
-	writeJSON(w, http.StatusOK, map[string]any{"posts": posts})
+	writeJSON(w, http.StatusOK, map[string]any{"posts": publicPosts})
 }
 
 func (s *server) getBlogAPI(w http.ResponseWriter, r *http.Request) {
@@ -310,9 +325,152 @@ func (s *server) getBlogAPI(w http.ResponseWriter, r *http.Request) {
 	}
 	post.Version = record.Version
 	s.recordAuditEvent(r, "read_blog_post", "success", s.auditRequestActor(r, "api"), "api", "blog:"+slug, "")
-	writeJSON(w, http.StatusOK, map[string]any{"post": post})
+	writeJSON(w, http.StatusOK, map[string]any{"post": post.Public()})
 }
 
 func validBlogSlug(value string) bool {
 	return blog.ValidSlug(value)
+}
+
+type blogRSS struct {
+	XMLName xml.Name       `xml:"rss"`
+	Version string         `xml:"version,attr"`
+	Channel blogRSSChannel `xml:"channel"`
+}
+
+type blogRSSChannel struct {
+	Title       string        `xml:"title"`
+	Link        string        `xml:"link"`
+	Description string        `xml:"description"`
+	Items       []blogRSSItem `xml:"item"`
+}
+
+type blogRSSItem struct {
+	Title       string `xml:"title"`
+	Link        string `xml:"link"`
+	GUID        string `xml:"guid"`
+	Description string `xml:"description"`
+	PubDate     string `xml:"pubDate"`
+}
+
+func (s *server) blogFeed(w http.ResponseWriter, r *http.Request) {
+	posts, ok := s.publishedBlogPosts(w, r)
+	if !ok {
+		return
+	}
+	origin := blogRequestOrigin(r)
+	items := make([]blogRSSItem, 0, len(posts))
+	for _, post := range posts {
+		published := time.Unix(post.PublishedAt, 0).UTC()
+		items = append(items, blogRSSItem{
+			Title: post.Title, Link: origin + post.Permalink, GUID: origin + post.Permalink,
+			Description: post.Excerpt, PubDate: published.Format(time.RFC1123Z),
+		})
+	}
+	feed := blogRSS{
+		Version: "2.0",
+		Channel: blogRSSChannel{
+			Title:       s.appName + " Blog",
+			Link:        origin + "/api/blog/v1/feed.xml",
+			Description: "Published posts from " + s.appName,
+			Items:       items,
+		},
+	}
+	w.Header().Set("Content-Type", "application/rss+xml; charset=utf-8")
+	_, _ = w.Write([]byte(xml.Header))
+	_ = xml.NewEncoder(w).Encode(feed)
+}
+
+type blogSitemap struct {
+	XMLName xml.Name         `xml:"urlset"`
+	XMLNS   string           `xml:"xmlns,attr"`
+	URLs    []blogSitemapURL `xml:"url"`
+}
+
+type blogSitemapURL struct {
+	Loc     string `xml:"loc"`
+	LastMod string `xml:"lastmod"`
+}
+
+func (s *server) blogSitemap(w http.ResponseWriter, r *http.Request) {
+	posts, ok := s.publishedBlogPosts(w, r)
+	if !ok {
+		return
+	}
+	origin := blogRequestOrigin(r)
+	urls := make([]blogSitemapURL, 0, len(posts))
+	for _, post := range posts {
+		urls = append(urls, blogSitemapURL{
+			Loc:     origin + post.Permalink,
+			LastMod: time.Unix(post.UpdatedAt, 0).UTC().Format(time.RFC3339),
+		})
+	}
+	w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+	_, _ = w.Write([]byte(xml.Header))
+	_ = xml.NewEncoder(w).Encode(blogSitemap{
+		XMLNS: "http://www.sitemaps.org/schemas/sitemap/0.9",
+		URLs:  urls,
+	})
+}
+
+func (s *server) publishedBlogPosts(w http.ResponseWriter, r *http.Request) ([]blog.PublicPost, bool) {
+	if !s.blogEnabled {
+		s.serveNotFound(w, r)
+		return nil, false
+	}
+	if !s.blogAPIAccess(w, r) {
+		return nil, false
+	}
+	rows, err := s.secretsDB.Query(`
+		SELECT sv.data
+		FROM secrets s
+		JOIN secret_versions sv ON sv.path = s.path AND sv.version = s.current_version
+		WHERE s.path LIKE ? AND sv.deleted_at IS NULL AND sv.destroyed_at IS NULL
+		ORDER BY s.updated_at DESC`,
+		blogStorageRoot+"%",
+	)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not read blog feed"})
+		return nil, false
+	}
+	defer rows.Close()
+	posts := make([]blog.Post, 0)
+	for rows.Next() {
+		var encoded string
+		if err := rows.Scan(&encoded); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not read blog feed"})
+			return nil, false
+		}
+		plaintext, err := s.decryptSecret(encoded)
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "invalid stored blog post"})
+			return nil, false
+		}
+		var post blog.Post
+		if err := json.Unmarshal(plaintext, &post); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "invalid stored blog post"})
+			return nil, false
+		}
+		if post.Status == "published" {
+			posts = append(posts, post)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not read blog feed"})
+		return nil, false
+	}
+	posts = blog.FilterPosts(posts, "", "", "")
+	result := make([]blog.PublicPost, len(posts))
+	for index := range posts {
+		result[index] = posts[index].Public()
+	}
+	return result, true
+}
+
+func blogRequestOrigin(r *http.Request) string {
+	scheme := "http"
+	if r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https" {
+		scheme = "https"
+	}
+	return scheme + "://" + r.Host
 }

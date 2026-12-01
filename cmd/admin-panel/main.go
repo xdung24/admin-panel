@@ -611,6 +611,8 @@ func main() {
 	mux.HandleFunc("GET /api/health", s.health)
 	mux.HandleFunc("GET /api/blog/v1/posts", s.listBlogAPI)
 	mux.HandleFunc("GET /api/blog/v1/posts/{slug}", s.getBlogAPI)
+	mux.HandleFunc("GET /api/blog/v1/feed.xml", s.blogFeed)
+	mux.HandleFunc("GET /api/blog/v1/sitemap.xml", s.blogSitemap)
 
 	mux.HandleFunc("/", s.serveHome)
 

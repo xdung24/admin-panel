@@ -87,6 +87,19 @@ Administrators can create, update, publish, and delete blog posts from
 package only supplies the existing session, audit, and secret-store
 dependencies.
 
+The Blog post model, Markdown pipeline, preview behavior, permalink structure,
+post types, and tags are adapted from
+[GoBlog](https://github.com/goblogplatform/GoBlog). The imported portions are
+Apache-2.0 licensed and retain their upstream license and notices in
+`internal/blog/LICENSE-GOBLOG` and `internal/blog/NOTICE`. Gin, GORM, GoBlog's
+independent authentication, plugin runtime, and standalone server were not
+imported.
+
+The management UI supports Markdown, post types, author metadata, tags, SEO
+descriptions, generated excerpts, publication state, and optimistic-locking
+edits. The Blog API adds search (`q`), tag, and post-type filters, rendered and
+sanitized HTML, and app-token-protected RSS and sitemap endpoints.
+
 The encrypted, versioned secret is the source of truth for each post. Posts are
 stored at the dedicated `blog/posts/{slug}` namespace, so changing blog content uses the same
 encryption, version history, backup, and secret deletion behavior as other
@@ -546,12 +559,18 @@ API roots and credentials. The Blog application exposes published posts:
 # List published posts
 curl --cacert /path/to/ca.pem \
   -H 'X-Vault-Token: MANAGED_API_TOKEN' \
-  https://localhost:9200/api/blog/v1/posts
+  'https://localhost:9200/api/blog/v1/posts?q=release&tag=golang&type=posts'
 
 # Read one published post
 curl --cacert /path/to/ca.pem \
   -H 'X-Vault-Token: MANAGED_API_TOKEN' \
   https://localhost:9200/api/blog/v1/posts/welcome
+
+# RSS and sitemap
+curl --cacert /path/to/ca.pem -H 'X-Vault-Token: MANAGED_API_TOKEN' \
+  https://localhost:9200/api/blog/v1/feed.xml
+curl --cacert /path/to/ca.pem -H 'X-Vault-Token: MANAGED_API_TOKEN' \
+  https://localhost:9200/api/blog/v1/sitemap.xml
 ```
 
 Blog tokens cannot access the generic Secrets application, and credentials for a

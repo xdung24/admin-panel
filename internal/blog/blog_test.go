@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	_ "github.com/CovenantSQL/go-sqlite3-encrypt"
@@ -29,7 +30,7 @@ func TestPutPersistsPostInSecretNamespace(t *testing.T) {
 		},
 	})
 	request := httptest.NewRequest(http.MethodPut, "/v1/blog/posts/welcome", bytes.NewBufferString(
-		`{"title":"Welcome","excerpt":"Hello","content":"Trusted content","status":"published"}`,
+		`{"title":"Welcome","excerpt":"Hello","content":"Trusted **content**","status":"published","author":"Admin","description":"Welcome post","tags":["GoLang","platform"],"post_type":"notes"}`,
 	))
 	request.SetPathValue("slug", "welcome")
 	response := httptest.NewRecorder()
@@ -48,6 +49,10 @@ func TestPutPersistsPostInSecretNamespace(t *testing.T) {
 	}
 	if stored.Slug != "welcome" || stored.PublishedAt == 0 || stored.CreatedAt == 0 {
 		t.Fatalf("stored post = %#v", stored)
+	}
+	if stored.Author != "Admin" || stored.Description != "Welcome post" ||
+		strings.Join(stored.Tags, ",") != "golang,platform" || stored.PostType != "notes" {
+		t.Fatalf("GoBlog metadata = %#v", stored)
 	}
 }
 
@@ -162,5 +167,27 @@ func TestRenderTokensPageIsBlogOwned(t *testing.T) {
 	}
 	if bytes.Contains([]byte(body), []byte(`/v1/tokens`)) || bytes.Contains([]byte(body), []byte(`href="/tokens.html"`)) {
 		t.Error("token page still uses the global token surface")
+	}
+}
+
+func TestGoBlogDerivedPostRenderingAndFiltering(t *testing.T) {
+	post := Post{
+		Slug: "release", Title: "Release", Content: "# Shipping\n\nUse **Go** and [more](/docs).\n<script>alert(1)</script>",
+		Status: "published", Tags: []string{"release", "golang"}, PostType: "notes",
+		CreatedAt: 1704153600, PublishedAt: 1704153600,
+	}
+	public := post.Public()
+	if public.Permalink != "/notes/2024/01/02/release" {
+		t.Fatalf("permalink = %q", public.Permalink)
+	}
+	if !strings.Contains(public.HTML, "<strong>Go</strong>") || strings.Contains(public.HTML, "<script") {
+		t.Fatalf("rendered HTML = %q", public.HTML)
+	}
+	if public.Excerpt == "" || !strings.Contains(public.Excerpt, "Shipping") {
+		t.Fatalf("excerpt = %q", public.Excerpt)
+	}
+	filtered := FilterPosts([]Post{post}, "shipping", "golang", "notes")
+	if len(filtered) != 1 {
+		t.Fatalf("filtered posts = %#v", filtered)
 	}
 }

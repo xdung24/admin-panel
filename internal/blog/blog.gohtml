@@ -15,6 +15,11 @@
     .blog-list button { margin: 0; }
     .blog-list p { margin: .3rem 0 0; }
     .blog-form textarea { min-height: 22rem; resize: vertical; }
+    .blog-form-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(24rem, 1fr); gap: 2rem; }
+    .blog-preview { border: .1rem solid #d1d1d1; border-radius: .4rem; padding: 1.5rem; min-height: 22rem; overflow-wrap: anywhere; }
+    .blog-preview img { max-width: 100%; }
+    .blog-tags { color: #606c76; }
+    @media (max-width: 70rem) { .blog-form-grid { grid-template-columns: 1fr; } }
     .blog-meta { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
   </style>
 </head>
@@ -56,19 +61,37 @@
       <span id="version" class="muted"></span>
     </div>
     <form id="post-form">
-      <label for="slug">Slug</label>
-      <input id="slug" name="slug" maxlength="100" pattern="[a-z0-9]+(-[a-z0-9]+)*" required>
-      <label for="title">Title</label>
-      <input id="title" name="title" maxlength="200" required>
-      <label for="excerpt">Excerpt</label>
-      <textarea id="excerpt" name="excerpt" maxlength="500" rows="3"></textarea>
-      <label for="content">Content</label>
-      <textarea id="content" name="content" maxlength="100000" required></textarea>
-      <label for="status">Status</label>
-      <select id="status" name="status">
-        <option value="draft">Draft</option>
-        <option value="published">Published</option>
-      </select>
+      <div class="blog-form-grid">
+        <div>
+          <label for="title">Title</label>
+          <input id="title" name="title" maxlength="200" required>
+          <label for="content">Content (Markdown)</label>
+          <textarea id="content" name="content" maxlength="100000" required></textarea>
+          <p class="muted">Supports GitHub-flavored Markdown. Unsafe HTML is removed from public output.</p>
+          <h3>Preview</h3>
+          <div id="preview" class="blog-preview" aria-live="polite"></div>
+        </div>
+        <div>
+          <label for="slug">Slug</label>
+          <input id="slug" name="slug" maxlength="100" pattern="[a-z0-9]+(-[a-z0-9]+)*" required>
+          <label for="post-type">Post type</label>
+          <input id="post-type" name="post_type" value="posts" maxlength="100" pattern="[a-z0-9]+(-[a-z0-9]+)*" required>
+          <label for="author">Author</label>
+          <input id="author" name="author" maxlength="100">
+          <label for="description">SEO description</label>
+          <textarea id="description" name="description" maxlength="300" rows="3"></textarea>
+          <label for="tags">Tags</label>
+          <input id="tags" name="tags" placeholder="golang, platform, release" maxlength="500">
+          <label for="excerpt">Excerpt</label>
+          <textarea id="excerpt" name="excerpt" maxlength="500" rows="4"></textarea>
+          <p class="muted">Leave blank to generate a plain-text excerpt from the Markdown.</p>
+          <label for="status">Status</label>
+          <select id="status" name="status">
+            <option value="draft">Draft</option>
+            <option value="published">Published</option>
+          </select>
+        </div>
+      </div>
       <div class="row-actions">
         <button type="submit">Save post</button>
         <button id="delete-post" class="danger" type="button" hidden>Delete</button>
@@ -107,9 +130,14 @@ function openPost(post) {
   document.getElementById('title').value = post ? post.title : '';
   document.getElementById('excerpt').value = post ? post.excerpt : '';
   document.getElementById('content').value = post ? post.content : '';
+  document.getElementById('author').value = post ? (post.author || '') : '';
+  document.getElementById('description').value = post ? (post.description || '') : '';
+  document.getElementById('tags').value = post ? (post.tags || []).join(', ') : '';
+  document.getElementById('post-type').value = post && post.post_type ? post.post_type : 'posts';
   document.getElementById('status').value = post ? post.status : 'draft';
   document.getElementById('version').textContent = post ? `Version ${post.version}` : '';
   document.getElementById('delete-post').hidden = !post;
+  renderPreview();
   editor.scrollIntoView({behavior: 'smooth'});
 }
 
@@ -129,7 +157,8 @@ async function refresh() {
       title.textContent = post.title;
       const meta = document.createElement('p');
       meta.className = 'muted';
-      meta.textContent = `${post.status} · /${post.slug} · version ${post.version}`;
+      const tags = post.tags && post.tags.length ? ` · ${post.tags.join(', ')}` : '';
+      meta.textContent = `${post.status} · ${post.post_type || 'posts'} · /${post.slug}${tags} · version ${post.version}`;
       copy.append(title, meta);
       const button = document.createElement('button');
       button.className = 'button button-outline';
@@ -157,7 +186,11 @@ form.addEventListener('submit', async event => {
     title: document.getElementById('title').value,
     excerpt: document.getElementById('excerpt').value,
     content: document.getElementById('content').value,
-    status: document.getElementById('status').value
+    status: document.getElementById('status').value,
+    author: document.getElementById('author').value,
+    description: document.getElementById('description').value,
+    tags: document.getElementById('tags').value.split(',').map(value => value.trim()).filter(Boolean),
+    post_type: document.getElementById('post-type').value
   };
   if (currentPost) payload.version = currentPost.version;
   try {
@@ -184,6 +217,18 @@ document.getElementById('delete-post').addEventListener('click', async () => {
     errorBox.textContent = error.message;
   }
 });
+function renderPreview() {
+  const source = document.getElementById('content').value;
+  const preview = document.getElementById('preview');
+  const lines = source.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').split('\n');
+  preview.innerHTML = lines.map(line => {
+    if (line.startsWith('### ')) return `<h3>${line.slice(4)}</h3>`;
+    if (line.startsWith('## ')) return `<h2>${line.slice(3)}</h2>`;
+    if (line.startsWith('# ')) return `<h1>${line.slice(2)}</h1>`;
+    return line ? `<p>${line}</p>` : '';
+  }).join('');
+}
+document.getElementById('content').addEventListener('input', renderPreview);
 refresh();
 </script>
 </body>
