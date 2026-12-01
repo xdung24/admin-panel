@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Security - {{appName}}</title>
+  <link rel="stylesheet" href="/normalize.css">
+  <link rel="stylesheet" href="/miligram.css">
+  <link rel="stylesheet" href="/notyf.css">
+  <link rel="stylesheet" href="/admin.css">
+</head>
+<body>
+<main class="app-shell">
+  <header class="app-header">
+    <h1 class="brand"><a href="/">{{appName}}</a></h1>
+    <nav class="app-nav" aria-label="Security navigation">
+      <button class="app-nav-toggle" type="button" aria-label="Open navigation menu" aria-expanded="false" aria-controls="app-nav-links">
+        <svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24">
+          <path d="M4 6h16M4 12h16M4 18h16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2"></path>
+        </svg>
+      </button>
+      <div id="app-nav-links" class="app-nav-links">
+        {{if .IsAdmin}}<a class="button button-outline" href="/mounts.html">Engines</a>{{end}}
+        <a class="button button-outline" href="/secrets.html">Secrets</a>
+        <a class="button button-outline" href="/tokens.html">API</a>
+        <a class="button button-outline" href="/blog.html">Blog</a>
+        <a class="button button-outline" href="/audits.html">Audit</a>
+        {{if and .IsAdmin .HasOperators}}<a class="button button-outline" href="/operators.html">Operators</a>{{end}}
+        {{if and .IsAdmin .HasBackup}}<a class="button button-outline" href="/backup.html">Backup</a>{{end}}
+        <a class="button" aria-current="page" href="/security.html">Security</a>
+        <a class="button button-outline" href="/account.html">Account</a>
+      </div>
+    </nav>
+  </header>
+  <div id="error" class="notice" role="alert"></div>
+  <section class="panel">
+    <h2 class="section-label">Security settings</h2>
+    <p>Mutual TLS enforcement applies to API traffic. Admin pages and health checks remain available without a client certificate. Enforced API requests must use HTTPS; a TLS-terminating proxy must use TLS passthrough or HTTPS to the server.</p>
+    <form id="settingsForm">
+      <label class="setting-option">
+        <input id="enforceMTLS" type="checkbox">
+        Enforce mutual TLS for managed API clients
+      </label>
+      <p class="muted">Before enabling, issue and install a certificate for every client that needs API access. When enabled, requests must use a valid certificate issued for the same managed API token. Older admin-panel clients will be rejected and must be upgraded.</p>
+      <label class="setting-option">
+        <input id="enforceMFA" type="checkbox">
+        Enforce MFA for all users
+      </label>
+      <p class="muted">When enabled, users without MFA can only access their account page to enroll. After enrollment, every web and LDAP-compatible login requires an authenticator or recovery code. LDAP-compatible login is unavailable until MFA is enrolled.</p>
+      <label class="setting-option">
+        <input id="fileLogging" type="checkbox">
+        Also write access and error logs to files
+      </label>
+      <p class="muted">Access lines (unless disabled below) and server errors are written to standard output. When enabled, those logs are also written to daily log files beside the database and retained for seven days.</p>
+      <label class="setting-option">
+        <input id="disableAccessLog" type="checkbox">
+        Disable HTTP access logging
+      </label>
+      <p class="muted">When enabled, request access lines are omitted from standard output and log files. Server errors and security audit events are unaffected. This is disabled by default.</p>
+      {{if .HasOperators}}
+      <label class="setting-option">
+        <input id="allowOperatorAudit" type="checkbox">
+        Allow Operator to audit
+      </label>
+      <p class="muted">When enabled, Operators can view audit events within their assigned engines. This is disabled by default.</p>
+      {{end}}
+      <label class="setting-option">
+        <input id="autoBlockLoginBruteforceIP" type="checkbox">
+        Auto block login bruteforce IP
+      </label>
+      <p class="muted">When enabled, an IP address is permanently blocked after five failed logins within ten minutes. Successful logins reset that IP's failure sequence. Blocks remain stored if this option is disabled.</p>
+      <div class="row-actions">
+        <button id="viewBlockedIPs" class="button button-outline" type="button">View blocked IPs</button>
+      </div>
+      <div class="row-actions settings-submit-actions">
+        <button id="saveSettings" type="submit">Save settings</button>
+        <span id="saved" class="success" role="status"></span>
+      </div>
+    </form>
+    <dialog id="blockedIPsDialog" class="admin-dialog" aria-labelledby="blockedIPsTitle">
+      <div class="admin-dialog-heading">
+        <h2 id="blockedIPsTitle">Blocked login IPs</h2>
+        <button id="closeBlockedIPs" class="button button-outline" type="button">Close</button>
+      </div>
+      <p class="muted">Blocked addresses do not expire. Disable automatic blocking to stop enforcing stored blocks.</p>
+      <div id="blockedIPsError" class="notice" role="alert"></div>
+      <p id="blockedIPsEmpty" class="muted" hidden>No IP addresses are blocked.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>IP address</th><th>Blocked at</th><th>Failed logins</th><th>Action</th></tr></thead>
+          <tbody id="blockedIPs"></tbody>
+        </table>
+      </div>
+    </dialog>
+  </section>
+</main>
+<script src="/notyf.js"></script>
+<script src="/sweetalert2.js"></script>
+<script src="/confirmations.js"></script>
+<script src="/notifications.js"></script>
+<script src="/api-loading.js"></script>
+<script src="/date-time.js"></script>
+<script>
+window.vaultTimezone = {{if .Timezone}}{{.Timezone}}{{else}}"UTC"{{end}};
+const errorBox = document.getElementById('error');
+async function api(url, options = {}) {
+  options.credentials = 'same-origin';
+  const response = await fetch(url, options);
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    if (response.status === 401) location.assign('/401.html');
+    throw new Error(body.error || 'Request failed');
+  }
+  return body;
+}
+async function loadSettings() {
+  try {
+    const settings = await api('/v1/settings');
+    document.getElementById('enforceMTLS').checked = settings.enforce_mtls;
+    document.getElementById('autoBlockLoginBruteforceIP').checked = settings.auto_block_login_bruteforce_ip;
+    document.getElementById('enforceMFA').checked = settings.enforce_mfa;
+    document.getElementById('fileLogging').checked = settings.file_logging;
+    document.getElementById('disableAccessLog').checked = settings.disable_access_log;
+    {{if .HasOperators}}document.getElementById('allowOperatorAudit').checked = settings.allow_operator_audit;{{end}}
+  } catch (error) {
+    errorBox.textContent = error.message;
+  }
+}
+document.getElementById('settingsForm').addEventListener('submit', async event => {
+  event.preventDefault();
+  const button = document.getElementById('saveSettings');
+  const saved = document.getElementById('saved');
+  button.disabled = true;
+  saved.textContent = '';
+  errorBox.textContent = '';
+  try {
+    const settingsPayload = {
+      enforce_mtls:document.getElementById('enforceMTLS').checked,
+      auto_block_login_bruteforce_ip:document.getElementById('autoBlockLoginBruteforceIP').checked,
+      enforce_mfa:document.getElementById('enforceMFA').checked,
+      file_logging:document.getElementById('fileLogging').checked,
+      disable_access_log:document.getElementById('disableAccessLog').checked
+    };
+    {{if .HasOperators}}settingsPayload.allow_operator_audit = document.getElementById('allowOperatorAudit').checked;{{end}}
+    const updated = await api('/v1/settings', {
+      method:'PUT',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify(settingsPayload)
+    });
+    saved.textContent = 'Settings saved.';
+  } catch (error) {
+    errorBox.textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+});
+
+async function refreshBlockedIPs() {
+  const body = document.getElementById('blockedIPs');
+  const empty = document.getElementById('blockedIPsEmpty');
+  body.replaceChildren();
+  const result = await api('/v1/settings/blocked-login-ips');
+  for (const blocked of result.blocked_ips) {
+    const row = body.insertRow();
+    for (const value of [blocked.ip, window.vaultFormatDateTime(blocked.blocked_at), blocked.failure_count]) {
+      const cell = row.insertCell();
+      cell.textContent = String(value);
+    }
+    const action = row.insertCell();
+    const unblock = document.createElement('button');
+    unblock.type = 'button';
+    unblock.className = 'button button-outline';
+    unblock.textContent = 'Unblock';
+    unblock.addEventListener('click', async () => {
+      const confirmed = await window.vaultConfirm(`Unblock ${blocked.ip}?`, {
+        title:'Unblock login IP',
+        confirmButtonText:'Unblock'
+      });
+      if (!confirmed) return;
+      unblock.disabled = true;
+      const dialogError = document.getElementById('blockedIPsError');
+      dialogError.textContent = '';
+      try {
+        await api(`/v1/settings/blocked-login-ips/${encodeURIComponent(blocked.ip)}`, {method:'DELETE'});
+        await refreshBlockedIPs();
+      } catch (error) {
+        dialogError.textContent = error.message;
+        unblock.disabled = false;
+      }
+    });
+    action.append(unblock);
+  }
+  empty.hidden = result.blocked_ips.length !== 0;
+}
+
+document.getElementById('viewBlockedIPs').addEventListener('click', async () => {
+  document.getElementById('blockedIPsError').textContent = '';
+  try {
+    await refreshBlockedIPs();
+    const dialog = document.getElementById('blockedIPsDialog');
+    dialog.showModal();
+  } catch (error) {
+    errorBox.textContent = error.message;
+  }
+});
+document.getElementById('closeBlockedIPs').addEventListener('click', () => {
+  document.getElementById('blockedIPsDialog').close();
+});
+loadSettings();
+</script>
+<script>
+const appNav = document.querySelector('.app-nav');
+const appNavToggle = appNav.querySelector('.app-nav-toggle');
+
+function closeAppNav() {
+  appNavToggle.setAttribute('aria-expanded', 'false');
+  appNavToggle.setAttribute('aria-label', 'Open navigation menu');
+}
+
+appNavToggle.addEventListener('click', () => {
+  const expanded = appNavToggle.getAttribute('aria-expanded') === 'true';
+  appNavToggle.setAttribute('aria-expanded', String(!expanded));
+  appNavToggle.setAttribute('aria-label', expanded ? 'Open navigation menu' : 'Close navigation menu');
+});
+
+document.addEventListener('click', event => {
+  if (!appNav.contains(event.target)) closeAppNav();
+});
+
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && appNavToggle.getAttribute('aria-expanded') === 'true') {
+    closeAppNav();
+    appNavToggle.focus();
+  }
+});
+</script>
+</body>
+</html>

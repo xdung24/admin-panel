@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Blog - {{.AppName}}</title>
+  <link rel="stylesheet" href="/normalize.css">
+  <link rel="stylesheet" href="/miligram.css">
+  <link rel="stylesheet" href="/notyf.css">
+  <link rel="stylesheet" href="/admin.css">
+  <style>
+    .blog-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+    .blog-list { list-style: none; padding: 0; margin: 2rem 0; }
+    .blog-list li { border-bottom: .1rem solid #d1d1d1; padding: 1.2rem 0; display: flex; justify-content: space-between; gap: 1rem; }
+    .blog-list button { margin: 0; }
+    .blog-list p { margin: .3rem 0 0; }
+    .blog-form textarea { min-height: 22rem; resize: vertical; }
+    .blog-meta { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+  </style>
+</head>
+<body>
+<main class="app-shell">
+  <header class="app-header">
+    <h1 class="brand"><a href="/">{{.AppName}}</a></h1>
+    <nav class="app-nav" aria-label="Admin navigation">
+      <button class="app-nav-toggle" type="button" aria-label="Open navigation menu" aria-expanded="false" aria-controls="app-nav-links">
+        <svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24"><path d="M4 6h16M4 12h16M4 18h16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2"></path></svg>
+      </button>
+      <div id="app-nav-links" class="app-nav-links">
+        <a class="button button-outline" href="/mounts.html">Engines</a>
+        <a class="button button-outline" href="/secrets.html">Secrets</a>
+        <a class="button button-outline" href="/tokens.html">API</a>
+        <a class="button" aria-current="page" href="/blog.html">Blog</a>
+        <a class="button button-outline" href="/audits.html">Audit</a>
+        {{if .HasOperators}}<a class="button button-outline" href="/operators.html">Operators</a>{{end}}
+        {{if .HasBackup}}<a class="button button-outline" href="/backup.html">Backup</a>{{end}}
+        <a class="button button-outline" href="/security.html">Security</a>
+        <a class="button button-outline" href="/account.html">Account</a>
+      </div>
+    </nav>
+  </header>
+  <div id="error" class="notice" role="alert"></div>
+  <section class="panel">
+    <div class="blog-toolbar">
+      <div>
+        <h2 class="section-label">Blog</h2>
+        <p class="muted">Posts are versioned encrypted secrets. The stored secret is the source of truth.</p>
+      </div>
+      <button id="new-post" type="button">New post</button>
+    </div>
+    <ul id="posts" class="blog-list" aria-live="polite"></ul>
+  </section>
+  <section id="editor" class="panel blog-form" hidden>
+    <div class="blog-meta">
+      <h2 id="editor-title">New post</h2>
+      <span id="version" class="muted"></span>
+    </div>
+    <form id="post-form">
+      <label for="slug">Slug</label>
+      <input id="slug" name="slug" maxlength="100" pattern="[a-z0-9]+(-[a-z0-9]+)*" required>
+      <label for="title">Title</label>
+      <input id="title" name="title" maxlength="200" required>
+      <label for="excerpt">Excerpt</label>
+      <textarea id="excerpt" name="excerpt" maxlength="500" rows="3"></textarea>
+      <label for="content">Content</label>
+      <textarea id="content" name="content" maxlength="100000" required></textarea>
+      <label for="status">Status</label>
+      <select id="status" name="status">
+        <option value="draft">Draft</option>
+        <option value="published">Published</option>
+      </select>
+      <div class="row-actions">
+        <button type="submit">Save post</button>
+        <button id="delete-post" class="danger" type="button" hidden>Delete</button>
+        <button id="close-editor" class="button button-outline" type="button">Close</button>
+      </div>
+    </form>
+  </section>
+</main>
+<script src="/notyf.js"></script>
+<script src="/notifications.js"></script>
+<script>
+const errorBox = document.getElementById('error');
+const editor = document.getElementById('editor');
+const postList = document.getElementById('posts');
+const form = document.getElementById('post-form');
+let currentPost = null;
+
+async function api(url, options = {}) {
+  options.credentials = 'same-origin';
+  if (options.body) options.headers = Object.assign({'Content-Type': 'application/json'}, options.headers || {});
+  const response = await fetch(url, options);
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    if (response.status === 401) location.assign('/401.html');
+    throw new Error(body.error || 'Request failed');
+  }
+  return body;
+}
+
+function openPost(post) {
+  currentPost = post;
+  editor.hidden = false;
+  document.getElementById('editor-title').textContent = post ? post.title : 'New post';
+  document.getElementById('slug').value = post ? post.slug : '';
+  document.getElementById('slug').readOnly = Boolean(post);
+  document.getElementById('title').value = post ? post.title : '';
+  document.getElementById('excerpt').value = post ? post.excerpt : '';
+  document.getElementById('content').value = post ? post.content : '';
+  document.getElementById('status').value = post ? post.status : 'draft';
+  document.getElementById('version').textContent = post ? `Version ${post.version}` : '';
+  document.getElementById('delete-post').hidden = !post;
+  editor.scrollIntoView({behavior: 'smooth'});
+}
+
+async function refresh() {
+  try {
+    const result = await api('/v1/blog/posts');
+    postList.replaceChildren();
+    if (result.posts.length === 0) {
+      const empty = document.createElement('li');
+      empty.textContent = 'No blog posts yet.';
+      postList.appendChild(empty);
+    }
+    result.posts.forEach(post => {
+      const item = document.createElement('li');
+      const copy = document.createElement('div');
+      const title = document.createElement('strong');
+      title.textContent = post.title;
+      const meta = document.createElement('p');
+      meta.className = 'muted';
+      meta.textContent = `${post.status} · /${post.slug} · version ${post.version}`;
+      copy.append(title, meta);
+      const button = document.createElement('button');
+      button.className = 'button button-outline';
+      button.type = 'button';
+      button.textContent = 'Edit';
+      button.addEventListener('click', () => openPost(post));
+      item.append(copy, button);
+      postList.appendChild(item);
+    });
+    errorBox.textContent = '';
+  } catch (error) {
+    errorBox.textContent = error.message;
+  }
+}
+
+document.getElementById('new-post').addEventListener('click', () => openPost(null));
+document.getElementById('close-editor').addEventListener('click', () => {
+  editor.hidden = true;
+  currentPost = null;
+});
+form.addEventListener('submit', async event => {
+  event.preventDefault();
+  const slug = document.getElementById('slug').value.trim();
+  const payload = {
+    title: document.getElementById('title').value,
+    excerpt: document.getElementById('excerpt').value,
+    content: document.getElementById('content').value,
+    status: document.getElementById('status').value
+  };
+  if (currentPost) payload.version = currentPost.version;
+  try {
+    const result = await api('/v1/blog/posts/' + encodeURIComponent(slug), {
+      method: 'PUT',
+      body: JSON.stringify(payload)
+    });
+    openPost(result.post);
+    await refresh();
+    window.vaultNotify.success('Blog post saved');
+  } catch (error) {
+    errorBox.textContent = error.message;
+  }
+});
+document.getElementById('delete-post').addEventListener('click', async () => {
+  if (!currentPost || !confirm('Delete this blog post?')) return;
+  try {
+    await api('/v1/blog/posts/' + encodeURIComponent(currentPost.slug), {method: 'DELETE'});
+    editor.hidden = true;
+    currentPost = null;
+    await refresh();
+    window.vaultNotify.success('Blog post deleted');
+  } catch (error) {
+    errorBox.textContent = error.message;
+  }
+});
+refresh();
+</script>
+</body>
+</html>

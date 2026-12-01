@@ -1,0 +1,13 @@
+.vs
+*.ini
+*.json
+*.env
+*.log
+__pycache__/
+*.pyc
+k6
+/backup/
+/bin/
+/data/
+/test_data/*.pem
+/logs/

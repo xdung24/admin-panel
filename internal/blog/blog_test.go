@@ -1,0 +1,117 @@
+package blog
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+)
+
+func TestPutPersistsPostInSecretNamespace(t *testing.T) {
+	var storedPath string
+	var storedData []byte
+	handler := NewHandler(Dependencies{
+		RequireAdmin: func(http.ResponseWriter, *http.Request) bool { return true },
+		IsHTTPS:      func(*http.Request) bool { return true },
+		Actor:        func(*http.Request) string { return "admin" },
+		ReadSecret: func(string) ([]byte, int64, error) {
+			return nil, 0, ErrNotFound
+		},
+		WriteSecret: func(path string, data []byte, actor string, cas *int64) (int64, error) {
+			storedPath = path
+			storedData = append([]byte(nil), data...)
+			return 1, nil
+		},
+	})
+	request := httptest.NewRequest(http.MethodPut, "/v1/blog/posts/welcome", bytes.NewBufferString(
+		`{"title":"Welcome","excerpt":"Hello","content":"Trusted content","status":"published"}`,
+	))
+	request.SetPathValue("slug", "welcome")
+	response := httptest.NewRecorder()
+
+	handler.Put(response, request)
+
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", response.Code, response.Body.String())
+	}
+	if storedPath != "blog/posts/welcome" {
+		t.Fatalf("secret path = %q", storedPath)
+	}
+	var stored Post
+	if err := json.Unmarshal(storedData, &stored); err != nil {
+		t.Fatal(err)
+	}
+	if stored.Slug != "welcome" || stored.PublishedAt == 0 || stored.CreatedAt == 0 {
+		t.Fatalf("stored post = %#v", stored)
+	}
+}
+
+func TestPutUsesVersionAsOptimisticLock(t *testing.T) {
+	existing, err := json.Marshal(Post{
+		Slug: "welcome", Title: "Old", Content: "Old content", Status: "draft",
+		CreatedAt: 1, UpdatedAt: 1,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := NewHandler(Dependencies{
+		RequireAdmin: func(http.ResponseWriter, *http.Request) bool { return true },
+		IsHTTPS:      func(*http.Request) bool { return true },
+		Actor:        func(*http.Request) string { return "admin" },
+		ReadSecret: func(string) ([]byte, int64, error) {
+			return existing, 2, nil
+		},
+		WriteSecret: func(string, []byte, string, *int64) (int64, error) {
+			return 0, ErrConflict
+		},
+	})
+	request := httptest.NewRequest(http.MethodPut, "/v1/blog/posts/welcome", bytes.NewBufferString(
+		`{"title":"New","content":"New content","status":"draft","version":2}`,
+	))
+	request.SetPathValue("slug", "welcome")
+	response := httptest.NewRecorder()
+
+	handler.Put(response, request)
+
+	if response.Code != http.StatusConflict {
+		t.Fatalf("status = %d, body = %s", response.Code, response.Body.String())
+	}
+}
+
+func TestReadRejectsSecretPathIdentityMismatch(t *testing.T) {
+	stored, err := json.Marshal(Post{
+		Slug: "other", Title: "Other", Content: "Content", Status: "draft",
+		CreatedAt: 1, UpdatedAt: 1,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := NewHandler(Dependencies{
+		ReadSecret: func(string) ([]byte, int64, error) { return stored, 1, nil },
+	})
+
+	_, err = handler.readPost("blog/posts/welcome")
+	if err == nil || errors.Is(err, ErrNotFound) {
+		t.Fatal("expected identity validation error")
+	}
+}
+
+func TestPutRejectsInvalidSlug(t *testing.T) {
+	handler := NewHandler(Dependencies{
+		RequireAdmin: func(http.ResponseWriter, *http.Request) bool { return true },
+		IsHTTPS:      func(*http.Request) bool { return true },
+	})
+	request := httptest.NewRequest(http.MethodPut, "/v1/blog/posts/Bad_Slug", bytes.NewBufferString(
+		`{"title":"Title","content":"Content","status":"draft"}`,
+	))
+	request.SetPathValue("slug", "Bad_Slug")
+	response := httptest.NewRecorder()
+
+	handler.Put(response, request)
+
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, body = %s", response.Code, response.Body.String())
+	}
+}
