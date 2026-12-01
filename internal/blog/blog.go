@@ -1,6 +1,7 @@
 package blog
 
 import (
+	"database/sql"
 	"embed"
 	"encoding/json"
 	"errors"
@@ -14,6 +15,7 @@ import (
 )
 
 const SecretNamespace = "blog/posts/"
+const EnabledSetting = "blog_extension_enabled"
 
 var (
 	ErrConflict  = errors.New("secret changed")
@@ -71,6 +73,21 @@ var pageTemplate = template.Must(template.ParseFS(pageFiles, "blog.gohtml"))
 
 func NewHandler(deps Dependencies) *Handler {
 	return &Handler{deps: deps}
+}
+
+func ReadExtensionEnabled(db *sql.DB) (bool, error) {
+	var value string
+	err := db.QueryRow("SELECT value FROM server_settings WHERE key = ?", EnabledSetting).Scan(&value)
+	if err == sql.ErrNoRows {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("read blog extension setting: %w", err)
+	}
+	if value != "true" && value != "false" {
+		return false, fmt.Errorf("invalid %s setting", EnabledSetting)
+	}
+	return value == "true", nil
 }
 
 func (h *Handler) RenderPage(w http.ResponseWriter, options PageOptions) error {

@@ -61,6 +61,11 @@
         Enable Backup
       </label>
       <p class="muted">Add server backup and restore tools for encrypted application data.</p>
+      <label class="setting-option">
+        <input id="enableBlog" name="enable_blog" type="checkbox">
+        Enable Blog
+      </label>
+      <p class="muted">Add administrator-managed blog posts stored as encrypted, versioned secrets.</p>
       <button type="submit">Enable selected extensions</button>
       <button id="skipExtensions" type="button" class="button button-outline">Skip for now</button>
     </form>
@@ -139,11 +144,12 @@ document.getElementById('adminForm').addEventListener('submit', async event => {
   showPhase(4);
 });
 
-async function completeSetup(enableOperators, enableBackup) {
+async function completeSetup(enableOperators, enableBackup, enableBlog) {
   if (!pendingAdmin) return;
   pendingAdmin.setup_key = setupKey.value;
   pendingAdmin.enable_operators = enableOperators;
   pendingAdmin.enable_backup = enableBackup;
+  pendingAdmin.enable_blog = enableBlog;
   try {
     const result = await postJSON('/v1/setup', pendingAdmin);
     document.getElementById('loginLink').href = result.redirect_url;
@@ -159,11 +165,12 @@ document.getElementById('extensionsForm').addEventListener('submit', async event
   errorBox.textContent = '';
   await completeSetup(
     document.getElementById('enableOperators').checked,
-    document.getElementById('enableBackup').checked
+    document.getElementById('enableBackup').checked,
+    document.getElementById('enableBlog').checked
   );
 });
 
-document.getElementById('skipExtensions').addEventListener('click', () => completeSetup(false, false));
+document.getElementById('skipExtensions').addEventListener('click', () => completeSetup(false, false, false));
 </script>
 </body>
 </html>

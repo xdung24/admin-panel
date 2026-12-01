@@ -22,7 +22,7 @@
         {{if .IsAdmin}}<a class="button button-outline" href="/mounts.html">Engines</a>{{end}}
         <a class="button button-outline" href="/secrets.html">Secrets</a>
         <a class="button button-outline" href="/tokens.html">API</a>
-        <a class="button button-outline" href="/blog.html">Blog</a>
+        {{if .HasBlog}}<a class="button button-outline" href="/blog.html">Blog</a>{{end}}
         <a class="button button-outline" href="/audits.html">Audit</a>
         {{if and .IsAdmin .HasOperators}}<a class="button" aria-current="page" href="/operators.html">Operators</a>{{end}}
         {{if and .IsAdmin .HasBackup}}<a class="button button-outline" href="/backup.html">Backup</a>{{end}}

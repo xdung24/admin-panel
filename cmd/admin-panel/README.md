@@ -25,7 +25,7 @@ bin\mkcert.exe -install
 scripts\start.cmd
 ```
 
-Open `https://localhost:8200/`. The server certificate and key are stored in
+Open `https://localhost:9200/`. The server certificate and key are stored in
 `data/cert/localhost.pem` and `data/cert/localhost-key.pem`. The directory is
 restricted to mode `0700`, and both files to `0600`. Keep the local CA private
 key in its CA root directory protected.
@@ -45,7 +45,9 @@ setup-selected default database is reopened on restart; its database and key
 file must both remain present. Existing setup-created default databases are
 also recovered after upgrading.
 Selecting Backup enables the `/backup.html` menu for scheduled backups,
-on-demand archives, and restoring server data archives.
+on-demand archives, and restoring server data archives. Selecting Blog enables
+the `/blog.html` menu and blog management endpoints. Blog remains unavailable
+when its extension was not selected.
 
 The initial account has the **Admin** role. The default installation is
 administrator-only: operator routes and accounts are disabled unless Operators
@@ -74,11 +76,16 @@ can have up to 100 exact engine grants. A grant covers every secret path in that
 engine and does not grant access to similarly named engines. Operators with no
 configured engines cannot access secrets.
 
-## Blog management
+## Blog extension
+
+Enable **Blog** during initial setup to add blog management. Disabled
+installations do not register a visible navigation item, and their page and
+management endpoints return 404.
 
 Administrators can create, update, publish, and delete blog posts from
-`/blog.html`. Blog content is a plugin in `internal/blog`; the command package
-only supplies the existing session, audit, and secret-store dependencies.
+`/blog.html`. Blog content is encapsulated in `internal/blog`; the command
+package only supplies the existing session, audit, and secret-store
+dependencies.
 
 The encrypted, versioned secret is the source of truth for each post. Posts are
 stored at `kv/blog/posts/{slug}`, so changing blog content uses the same
@@ -164,7 +171,7 @@ By default, the server loads `.env` from the current working directory. Existing
 ```dotenv
 ADMIN_PANEL_APP_NAME=Company Admin
 VAULT_SERVER_DB_PASSWORD=use-a-long-random-password
-VAULT_SERVER_HTTPS_ADDR=127.0.0.1:8200
+VAULT_SERVER_HTTPS_ADDR=127.0.0.1:9200
 VAULT_SERVER_HTTP_ADDR=
 VAULT_SERVER_DB=/var/lib/vault/vault.db
 VAULT_SERVER_SECRETS_DB=/var/lib/vault/vault-secrets.db
@@ -384,7 +391,7 @@ Create a token:
 curl --cookie cookies.txt \
   -H 'Content-Type: application/json' \
   -d '{"name":"backup-agent","expires_in_days":365,"readonly":false}' \
-  https://vault.example:8200/v1/tokens
+  https://vault.example:9200/v1/tokens
 ```
 
 `expires_in_days` is optional (defaults to 30) and must be from 1 to 365. The
@@ -423,7 +430,7 @@ delivered over HTTPS and is not available for later download. Then run:
 
 ```bash
 VAULT_TOKEN="$VAULT_API_TOKEN" ./bin/admin-panel \
-  --url https://vault.example:8200/api \
+  --url https://vault.example:9200/api \
   --token "$VAULT_TOKEN" \
   --ca_cert /path/to/admin-panel-ca.pem \
   --client_cert ./vault-client-cert.pem \
@@ -494,8 +501,8 @@ HTTP is opt-in: set `--http-addr` or `VAULT_SERVER_HTTP_ADDR` explicitly; starti
 
 ```bash
 ./bin/admin-panel \
-  --https-addr 127.0.0.1:8200 \
-  --http-addr 127.0.0.1:8201 \
+  --https-addr 127.0.0.1:9200 \
+  --http-addr 127.0.0.1:9201 \
   --db /secure/location/vault.db \
   --tls-cert /secure/location/localhost.pem \
   --tls-key /secure/location/localhost-key.pem
@@ -504,8 +511,8 @@ HTTP is opt-in: set `--http-addr` or `VAULT_SERVER_HTTP_ADDR` explicitly; starti
 Environment variables are also supported:
 
 ```bash
-export VAULT_SERVER_HTTPS_ADDR=127.0.0.1:8200
-export VAULT_SERVER_HTTP_ADDR=127.0.0.1:8201
+export VAULT_SERVER_HTTPS_ADDR=127.0.0.1:9200
+export VAULT_SERVER_HTTP_ADDR=127.0.0.1:9201
 export VAULT_SERVER_DB=/secure/location/vault.db
 export VAULT_SERVER_TLS_CERT=/secure/location/server.crt
 export VAULT_SERVER_TLS_KEY=/secure/location/server.key
@@ -527,14 +534,14 @@ For production, choose ACME during first-run setup or provide a certificate pair
 
 ```bash
 ./bin/admin-panel \
-  --https-addr 0.0.0.0:8200 \
-  --http-addr 0.0.0.0:8201 \
+  --https-addr 0.0.0.0:9200 \
+  --http-addr 0.0.0.0:9201 \
   --db /var/lib/vault/vault.db \
   --tls-cert /etc/vault/tls/server.crt \
   --tls-key /etc/vault/tls/server.key
 ```
 
-For Kubernetes, expose port `8201` to the ingress for management and backup traffic, and port `8200` for pod-to-pod HTTPS traffic. Both listeners serve the same endpoints and share the same application state. Keep the HTTP listener on a private network and do not expose it directly to untrusted clients.
+For Kubernetes, expose port `9201` to the ingress for management and backup traffic, and port `9200` for pod-to-pod HTTPS traffic. Both listeners serve the same endpoints and share the same application state. Keep the HTTP listener on a private network and do not expose it directly to untrusted clients.
 
 Recommended deployment controls:
 
@@ -567,27 +574,27 @@ JSON API responses are gzip-compressed when the request includes
 # Read a KV secret
 curl --cacert /path/to/ca.pem \
   -H 'X-Vault-Token: MANAGED_API_TOKEN' \
-  https://localhost:8200/api/v1/kv/data/app/database
+  https://localhost:9200/api/v1/kv/data/app/database
 
 # Write a new immutable version; CAS 0 means the path must not exist
 curl --cacert /path/to/ca.pem \
   -H 'X-Vault-Token: MANAGED_API_TOKEN' \
   -H 'Content-Type: application/json' \
   -X PUT -d '{"data":{"username":"app","password":"secret"},"options":{"cas":0}}' \
-  https://localhost:8200/api/v1/kv/data/app/database
+  https://localhost:9200/api/v1/kv/data/app/database
 
 # Read a specific version and inspect version metadata
 curl --cacert /path/to/ca.pem -H 'X-Vault-Token: MANAGED_API_TOKEN' \
-  'https://localhost:8200/api/v1/kv/data/app/database?version=1'
+  'https://localhost:9200/api/v1/kv/data/app/database?version=1'
 curl --cacert /path/to/ca.pem -H 'X-Vault-Token: MANAGED_API_TOKEN' \
-  https://localhost:8200/api/v1/kv/metadata/app/database
+  https://localhost:9200/api/v1/kv/metadata/app/database
 
 # Soft-delete, restore, or permanently destroy selected versions
 curl --cacert /path/to/ca.pem -H 'X-Vault-Token: MANAGED_API_TOKEN' \
-  -X DELETE https://localhost:8200/api/v1/kv/data/app/database
+  -X DELETE https://localhost:9200/api/v1/kv/data/app/database
 curl --cacert /path/to/ca.pem -H 'X-Vault-Token: MANAGED_API_TOKEN' \
   -H 'Content-Type: application/json' -X POST -d '{"versions":[1]}' \
-  https://localhost:8200/api/v1/kv/undelete/app/database
+  https://localhost:9200/api/v1/kv/undelete/app/database
 ```
 
 Web routes such as `/`, `/v1/setup`, `/v1/auth/login`, and `/v1/secrets/...` use an HttpOnly session cookie.
@@ -626,7 +633,7 @@ python3 ./generate_dummy_secrets.py \
   --prefix teams/platform
 
 scripts\build.cmd
-VAULT_URL=https://vault.example:8200/api \
+VAULT_URL=https://vault.example:9200/api \
 VAULT_TOKEN="$VAULT_API_TOKEN" \
 python3 ./restore_dummy_secrets.py
 ```

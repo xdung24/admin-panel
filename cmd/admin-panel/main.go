@@ -78,6 +78,7 @@ type server struct {
 	backupHandler     *backup.Handler
 	lastBackup        string
 	backupEnabled     bool
+	blogEnabled       bool
 	blogHandler       *blog.Handler
 
 	mu                sync.Mutex
@@ -128,6 +129,7 @@ type setupAdminRequest struct {
 	PasswordConfirmation string `json:"password_confirmation"`
 	EnableOperators      bool   `json:"enable_operators"`
 	EnableBackup         bool   `json:"enable_backup"`
+	EnableBlog           bool   `json:"enable_blog"`
 }
 
 type secretRequest struct {
@@ -406,6 +408,10 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	blogEnabled, err := blog.ReadExtensionEnabled(db)
+	if err != nil {
+		log.Fatal(err)
+	}
 	operatorDBPath := config.OperatorDBPath
 	if operatorDBPath == "" {
 		operatorDBPath = defaultOperatorDatabasePath(config.DBPath)
@@ -439,6 +445,7 @@ func main() {
 		acmeAvailable:  config.HTTPAddr != "",
 		logWriter:      logWriter,
 		backupEnabled:  backupEnabled,
+		blogEnabled:    blogEnabled,
 		backupConfig: serverBackupConfig{
 			dataDir:        config.DataDir,
 			backupDir:      config.BackupDir,
@@ -1053,6 +1060,16 @@ func (s *server) setup(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if req.EnableBlog {
+		if _, err := tx.Exec(
+			"INSERT INTO server_settings(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+			blog.EnabledSetting,
+			"true",
+		); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not save extension settings"})
+			return
+		}
+	}
 	if _, err := tx.Exec(
 		"INSERT INTO server_settings(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
 		operatorExtensionEnabledSetting,
@@ -1067,6 +1084,7 @@ func (s *server) setup(w http.ResponseWriter, r *http.Request) {
 	}
 	s.adminName = req.Username
 	s.backupEnabled = req.EnableBackup
+	s.blogEnabled = req.EnableBlog
 	s.setupKey = ""
 	if err := os.Remove(s.setupKeyPath); err != nil && !os.IsNotExist(err) {
 		log.Printf("WARNING: could not remove setup key file %s: %v", s.setupKeyPath, err)
@@ -2902,6 +2920,10 @@ func (s *server) serveAudit(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) serveBlog(w http.ResponseWriter, r *http.Request) {
+	if !s.blogEnabled {
+		s.serveNotFound(w, r)
+		return
+	}
 	if s.adminName == "" {
 		destination := "/setup.html"
 		if s.setupLocked() {
@@ -2964,7 +2986,7 @@ func (s *server) serveBackup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var output bytes.Buffer
-	if err := backup.RenderPageWithBrand(&output, s.operatorDB != nil, s.appName); err != nil {
+	if err := backup.RenderPageWithBrandAndBlog(&output, s.operatorDB != nil, s.appName, s.blogEnabled); err != nil {
 		http.Error(w, "internal server error", http.StatusInternalServerError)
 		return
 	}
@@ -2996,7 +3018,7 @@ func (s *server) serveOperators(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var output bytes.Buffer
-	if err := operator.RenderPageWithBrand(&output, s.backupEnabled, s.appName); err != nil {
+	if err := operator.RenderPageWithBrandAndBlog(&output, s.backupEnabled, s.appName, s.blogEnabled); err != nil {
 		http.Error(w, "internal server error", http.StatusInternalServerError)
 		return
 	}
@@ -3031,6 +3053,7 @@ func (s *server) serveAdminProtectedPage(w http.ResponseWriter, r *http.Request,
 		"IsAdmin":      true,
 		"HasOperators": s.operatorDB != nil,
 		"HasBackup":    s.backupEnabled,
+		"HasBlog":      s.blogEnabled,
 		"Timezone":     sessionTimezone(session),
 	})
 }
@@ -3067,6 +3090,7 @@ func (s *server) serveProtectedPage(w http.ResponseWriter, r *http.Request, name
 		"IsAdmin":            session.role == "admin",
 		"HasOperators":       s.operatorDB != nil,
 		"HasBackup":          s.backupEnabled,
+		"HasBlog":            s.blogEnabled,
 		"AllowOperatorAudit": allowOperatorAudit,
 		"Timezone":           sessionTimezone(session),
 	}

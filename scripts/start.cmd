@@ -84,6 +84,6 @@ echo Using admin server secrets DB at %VAULT_SERVER_SECRETS_DB%
 echo Using admin server backups at %BACKUP_DIR%
 echo Using TLS certificate at %TLS_CERT%
 
-"%ROOT_DIR%\bin\admin-panel.exe" --db "%VAULT_SERVER_DB%" --secrets-db "%VAULT_SERVER_SECRETS_DB%" --backup-dir "%BACKUP_DIR%" --http-addr "127.0.0.1:8201" --https-addr "127.0.0.1:8200" --tls-cert "%TLS_CERT%" --tls-key "%TLS_KEY%"
+"%ROOT_DIR%\bin\admin-panel.exe" --db "%VAULT_SERVER_DB%" --secrets-db "%VAULT_SERVER_SECRETS_DB%" --backup-dir "%BACKUP_DIR%" --http-addr "127.0.0.1:9201" --https-addr "127.0.0.1:9200" --tls-cert "%TLS_CERT%" --tls-key "%TLS_KEY%"
 set "EXIT_CODE=%ERRORLEVEL%"
 endlocal & exit /b %EXIT_CODE%

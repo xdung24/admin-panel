@@ -20,10 +20,15 @@ func RenderPageWithOptions(w io.Writer, hasBackup bool) error {
 }
 
 func RenderPageWithBrand(w io.Writer, hasBackup bool, appName string) error {
+	return RenderPageWithBrandAndBlog(w, hasBackup, appName, false)
+}
+
+func RenderPageWithBrandAndBlog(w io.Writer, hasBackup bool, appName string, hasBlog bool) error {
 	return pageTemplate.ExecuteTemplate(w, "operators.gohtml", map[string]any{
 		"AppName":      appName,
 		"IsAdmin":      true,
 		"HasOperators": true,
 		"HasBackup":    hasBackup,
+		"HasBlog":      hasBlog,
 	})
 }

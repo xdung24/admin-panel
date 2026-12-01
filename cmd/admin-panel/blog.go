@@ -72,17 +72,33 @@ func (s *server) newBlogHandler() *blog.Handler {
 }
 
 func (s *server) listBlogPosts(w http.ResponseWriter, r *http.Request) {
+	if !s.blogEnabled {
+		s.serveNotFound(w, r)
+		return
+	}
 	s.blogHandler.List(w, r)
 }
 
 func (s *server) getBlogPost(w http.ResponseWriter, r *http.Request) {
+	if !s.blogEnabled {
+		s.serveNotFound(w, r)
+		return
+	}
 	s.blogHandler.Get(w, r)
 }
 
 func (s *server) putBlogPost(w http.ResponseWriter, r *http.Request) {
+	if !s.blogEnabled {
+		s.serveNotFound(w, r)
+		return
+	}
 	s.blogHandler.Put(w, r)
 }
 
 func (s *server) deleteBlogPost(w http.ResponseWriter, r *http.Request) {
+	if !s.blogEnabled {
+		s.serveNotFound(w, r)
+		return
+	}
 	s.blogHandler.Delete(w, r)
 }

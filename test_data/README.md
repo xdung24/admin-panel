@@ -23,7 +23,7 @@ go build -o bin/admin-panel ./cmd/admin-panel
 Then run the restore:
 
 ```bash
-VAULT_URL=https://127.0.0.1:8200/api \
+VAULT_URL=https://127.0.0.1:9200/api \
 VAULT_TOKEN="$VAULT_API_TOKEN" \
 python3 ./test_data/restore_dummy_secrets_with_vault_backup.py --insecure-tls
 ```

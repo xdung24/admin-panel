@@ -14,8 +14,8 @@ def main() -> None:
     )
     parser.add_argument(
         "--url",
-        default=os.environ.get("VAULT_URL", "https://127.0.0.1:8200/api"),
-        help="admin-panel URL or API URL (default: VAULT_URL or https://127.0.0.1:8200/api)",
+        default=os.environ.get("VAULT_URL", "https://127.0.0.1:9200/api"),
+        help="admin-panel URL or API URL (default: VAULT_URL or https://127.0.0.1:9200/api)",
     )
     parser.add_argument(
         "--token",

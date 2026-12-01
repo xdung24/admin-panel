@@ -11,3 +11,5 @@ k6
 /data/
 /test_data/*.pem
 /logs/
+/scripts/data/
+/scripts/backup/

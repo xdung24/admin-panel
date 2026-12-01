@@ -2,11 +2,14 @@ package blog
 
 import (
 	"bytes"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	_ "github.com/CovenantSQL/go-sqlite3-encrypt"
 )
 
 func TestPutPersistsPostInSecretNamespace(t *testing.T) {
@@ -113,5 +116,28 @@ func TestPutRejectsInvalidSlug(t *testing.T) {
 
 	if response.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, body = %s", response.Code, response.Body.String())
+	}
+}
+
+func TestReadExtensionEnabled(t *testing.T) {
+	db, err := sql.Open("sqlite3", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec("CREATE TABLE server_settings(key TEXT PRIMARY KEY, value TEXT NOT NULL)"); err != nil {
+		t.Fatal(err)
+	}
+
+	enabled, err := ReadExtensionEnabled(db)
+	if err != nil || enabled {
+		t.Fatalf("default enabled = %t, error = %v", enabled, err)
+	}
+	if _, err := db.Exec("INSERT INTO server_settings(key, value) VALUES (?, 'true')", EnabledSetting); err != nil {
+		t.Fatal(err)
+	}
+	enabled, err = ReadExtensionEnabled(db)
+	if err != nil || !enabled {
+		t.Fatalf("configured enabled = %t, error = %v", enabled, err)
 	}
 }
