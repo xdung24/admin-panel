@@ -5,11 +5,19 @@
 - Go 1.26 or later
 - A C compiler to build the SQLCipher-backed server
 
-Build both applications with:
+Build both applications on Windows:
 
-```bash
+```powershell
 scripts\build.cmd
 ```
+
+On Linux:
+
+```bash
+bash scripts/build.sh
+```
+
+See the [scripts guide](scripts/README.md) for installation and startup commands.
 
 See each application's guide for configuration, deployment, and tests:
 
