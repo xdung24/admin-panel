@@ -115,6 +115,13 @@ func TestInitializeDatabaseRemovesLegacyUniqueTokenNameConstraint(t *testing.T) 
 	if readonly != 0 {
 		t.Fatalf("migrated token readonly = %d, want 0", readonly)
 	}
+	var application string
+	if err := db.QueryRow("SELECT application FROM api_tokens WHERE token_hash = 'first-hash'").Scan(&application); err != nil {
+		t.Fatal(err)
+	}
+	if application != blogApplication {
+		t.Fatalf("migrated token application = %q, want %q", application, blogApplication)
+	}
 }
 
 func TestInitializeDatabaseMigratesExistingAccountsToAdmin(t *testing.T) {
@@ -255,7 +262,6 @@ func TestAuthenticatedPagesShareAccountSecurityNavigation(t *testing.T) {
 	pages := []string{
 		"secret.gohtml",
 		"secrets.gohtml",
-		"token.gohtml",
 		"audit.gohtml",
 		"security.gohtml",
 		"account.gohtml",
@@ -312,7 +318,6 @@ func TestNotyfAssetsAreWiredIntoInteractivePages(t *testing.T) {
 		"secrets.gohtml",
 		"security.gohtml",
 		"setup.gohtml",
-		"token.gohtml",
 	}
 	for _, name := range pages {
 		content, err := embeddedFiles.ReadFile(name)
@@ -366,9 +371,8 @@ func TestPageTemplatesRenderStandalonePages(t *testing.T) {
 		{"index.gohtml", []string{"http-equiv=\"refresh\"", "/secrets.html"}},
 		{"setup.gohtml", []string{"<title>Initial setup - Admin Panel</title>", `id="phase1"`, `id="phase2"`, `id="phase3"`, `id="phase4"`, `id="phase5"`, `id="setupKeyForm"`, `id="skipDomains"`, `id="extensionsForm"`, `id="enableOperators"`, `id="enableBackup"`, `id="enableBlog"`, `id="skipExtensions"`, `id="loginLink"`, `name="password_confirmation"`, `name="main_domain"`, `name="alias_domains"`, `name="certificate_mode"`, `value="acme"`, "/v1/setup/validate-key", "/v1/setup/domains", "/v1/setup", "location.assign(result.redirect_url)"}},
 		{"login.gohtml", []string{`id="loginForm"`, `id="totpChallenge"`, `id="loginSpinner"`, `id="loginButtonLabel"`, "Signing in...", "Failed sign-in attempts are recorded with your IP address.", "Repeated failed attempts may result in this IP being blocked from signing in.", "/v1/auth/login"}},
-		{"secret.gohtml", []string{`id="paths"`, `id="secretPath"`, "secret-editor-layout", `class="secret-editor-heading"`, `id="secretBreadcrumb"`, `id="secretBreadcrumbItems"`, `id="versionControls"`, `id="versionSelect"`, `id="secretTabs"`, `id="secretTab"`, `id="metadataTab"`, `id="pathsTab"`, `id="historyTab"`, `id="secretPanel"`, `id="secretMetadataPanel"`, `id="delete" class="danger" hidden`, "document.getElementById('delete').hidden = true", "document.getElementById('delete').hidden = false", "role=\"tablist\"", "renderSecretMetadata", "selectSecretTab", "secretMountSelect.disabled = true", "secretPathInput.readOnly = true", `id="secretVersionHistory"`, `id="secretVersionHistoryRows"`, "Version history", "Created At", "secret-version-link", "versionIsUnreadable", "renderVersionHistory", "updateVersionHistorySelection", `id="secretAccessDetails"`, "Data API path", "Metadata API path", `id="secretCLIPath"`, `id="secretAPIPath"`, `id="secretMetadataAPIPath"`, `id="secretCLICommand"`, `id="secretAPICurlCommand"`, "renderSecretAccessDetails", "(current)", "loadSecretVersion", "window.vaultNotify.error", "window.vaultNotify.info", "window.vaultNotify.success", "window.vaultTimezone", "renderBreadcrumb", `id="convert-format"`, `id="convert-case"`, "parseDotenv", "validateEditorData", "Duplicate dotenv key", ".slice(0, 10)", "location.assign('/secrets.html?mount='"}},
+		{"secret.gohtml", []string{`id="paths"`, `id="secretPath"`, "secret-editor-layout", `class="secret-editor-heading"`, `id="secretBreadcrumb"`, `id="secretBreadcrumbItems"`, `id="versionControls"`, `id="versionSelect"`, `id="secretTabs"`, `id="secretTab"`, `id="metadataTab"`, `id="pathsTab"`, `id="historyTab"`, `id="secretPanel"`, `id="secretMetadataPanel"`, `id="delete" class="danger" hidden`, "document.getElementById('delete').hidden = true", "document.getElementById('delete').hidden = false", "role=\"tablist\"", "renderSecretMetadata", "selectSecretTab", "secretMountSelect.disabled = true", "secretPathInput.readOnly = true", `id="secretVersionHistory"`, `id="secretVersionHistoryRows"`, "Version history", "Created At", "secret-version-link", "versionIsUnreadable", "renderVersionHistory", "updateVersionHistorySelection", `id="secretAccessDetails"`, "Storage path", `id="secretCLIPath"`, "renderSecretAccessDetails", "(current)", "loadSecretVersion", "window.vaultNotify.error", "window.vaultNotify.info", "window.vaultNotify.success", "window.vaultTimezone", "renderBreadcrumb", `id="convert-format"`, `id="convert-case"`, "parseDotenv", "validateEditorData", "Duplicate dotenv key", ".slice(0, 10)", "location.assign('/secrets.html?mount='"}},
 		{"secrets.gohtml", []string{`id="secret-summary"`, `id="secret-list"`, `id="secret-groups"`, "Metadata group", "/v1/secrets-browser", "all:'true'", "params.set('group', selectedGroup)"}},
-		{"token.gohtml", []string{`id="tokens"`, `id="openCreateToken"`, `id="createTokenDialog"`, `id="createToken"`, `id="closeCreateToken"`, `id="finishCreateToken"`, `id="tokenMounts"`, `<select id="tokenLifetimeDays" name="expires_in_days" required>`, `<option value="30" selected>30 days</option>`, `<option value="60">60 days</option>`, `<option value="90">90 days</option>`, `<option value="180">180 days</option>`, `<option value="365">365 days</option>`, `id="editTokenMounts"`, `id="tokenCopyPanel"`, `id="copyToken"`, "downloadClientCert", "downloadClientKey", "const active = state === 'active';", "if (active)", "token-actions", "Sample admin-panel command", `id="sampleCommand"`, "window.vaultConfirm", "addEventListener('beforeunload'", "async function refreshTokens()"}},
 		{"security.gohtml", []string{`id="settingsForm"`, `id="enforceMTLS"`, `id="autoBlockLoginBruteforceIP"`, `id="fileLogging"`, `id="viewBlockedIPs"`, `id="blockedIPsDialog"`}},
 		{"account.gohtml", []string{`id="totpSetupPanel"`, `id="openTOTPSetup"`, `>Setup 2FA</button>`, `<dialog id="totpSetupDialog"`, `id="closeTOTPSetup"`, `id="setupTOTP"`, `id="totpQRCode"`, `id="enableForm"`, `id="totpEnabledPanel"`, `id="openRecoveryCodesDialog"`, `<dialog id="recoveryCodesDialog"`, `id="regenerateRecoveryCodesForm"`, `<dialog id="disableTOTPDialog"`, `id="openDisableTOTPDialog"`, `id="timezoneForm"`, `id="accountTimezone"`, "/v1/account/timezone", `<dialog id="passwordDialog"`, `id="passwordForm"`, `id="currentPassword"`, `id="newPassword"`, `id="repeatNewPassword"`, "/v1/account/totp/recovery-codes", "/v1/account/password", "/qrcode.js", "/v1/account/totp"}},
 		{"audit.gohtml", []string{`id="events"`, `id="auditDetailDialog"`, `id="auditDetailResource"`, `id="auditDetailText"`, `id="auditDetailTokenName"`, `href="/audits.html"`, "/v1/audit", "create_token", "update_token_mounts", "update_operator_mounts", "revoke_token", "issue_certificate", "rotate_certificate", "update_settings", "block_login_ip", "unblock_login_ip", "server_backup", ">started</option>", "async function refresh()", "openAuditDetail(event)", "row.className = 'audit-event-row'"}},
@@ -387,7 +391,7 @@ func TestPageTemplatesRenderStandalonePages(t *testing.T) {
 				data = map[string]bool{"ACMEAvailable": true}
 			case "login.gohtml":
 				data = map[string]bool{"AutoBlockLoginIPEnabled": true}
-			case "secret.gohtml", "secrets.gohtml", "token.gohtml", "audit.gohtml", "account.gohtml":
+			case "secret.gohtml", "secrets.gohtml", "audit.gohtml", "account.gohtml":
 				data = map[string]bool{"IsAdmin": true, "HasOperators": true}
 			}
 			var output bytes.Buffer
@@ -422,7 +426,7 @@ func TestPageTemplatesRenderStandalonePages(t *testing.T) {
 				t.Error("setup page exposes a public setup-step list")
 			}
 			switch test.name {
-			case "login.gohtml", "secret.gohtml", "secrets.gohtml", "token.gohtml",
+			case "login.gohtml", "secret.gohtml", "secrets.gohtml",
 				"security.gohtml", "account.gohtml", "audit.gohtml":
 				if !strings.Contains(output.String(), `<h1 class="brand"><a href="/">Admin Panel</a></h1>`) {
 					t.Errorf("%s brand heading does not link to the root page", test.name)

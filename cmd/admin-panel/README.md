@@ -58,8 +58,8 @@ authentication for, and remove Operator accounts from `/operators.html`.
 Locking an Operator blocks login and revokes their active web sessions.
 Resetting two-factor authentication clears their TOTP setup and recovery codes
 and revokes active sessions; when MFA enforcement is enabled, the Operator must
-enroll again before continuing. Operators can manage secrets and API tokens
-within their assigned engines. An Admin can enable **Allow Operator to audit**
+enroll again before continuing. Operators can manage secrets within their
+assigned engines; application API tokens are administrator-only. An Admin can enable **Allow Operator to audit**
 under Security to also permit scoped audit access; it is disabled by default
 and the setting is shown only when the Operators extension is enabled. Operator
 audit views include only resources within their assigned engines, plus their
@@ -71,9 +71,9 @@ Operators cannot access `/security.html`,
 Admin accounts retain unrestricted web access. Admins assign one or more
 existing engines when creating an Operator and can change them later from
 `/operators.html`. Existing Operators are migrated with no engine grants and need
-an Admin to assign them before they can access secrets. Each account or token
-can have up to 100 exact engine grants. A grant covers every secret path in that
-engine and does not grant access to similarly named engines. Operators with no
+an Admin to assign them before they can access secrets. Each account can have
+up to 100 exact engine grants. A grant covers every secret path in that engine
+and does not grant access to similarly named engines. Operators with no
 configured engines cannot access secrets.
 
 ## Blog extension
@@ -88,13 +88,13 @@ package only supplies the existing session, audit, and secret-store
 dependencies.
 
 The encrypted, versioned secret is the source of truth for each post. Posts are
-stored at `kv/blog/posts/{slug}`, so changing blog content uses the same
+stored at the dedicated `blog/posts/{slug}` namespace, so changing blog content uses the same
 encryption, version history, backup, and secret deletion behavior as other
 server data. Edits use secret compare-and-set semantics to prevent one
 administrator from silently overwriting a newer version. Blog list and edit
 operations validate the stored post against its secret path and reject corrupt
-or mismatched records. Blog content is exposed only through the admin web
-session routes; it is not an unauthenticated public blog feed.
+or mismatched records. Drafts are visible only in the admin web application;
+published posts are exposed through the token-authenticated Blog API.
 
 ## Engines
 
@@ -103,16 +103,14 @@ The server starts with the `kv` engine. Admins can create additional engines fro
 (excluding deleted or destroyed current versions). Engine names may contain
 multiple slash-separated segments, but
 ancestor/descendant overlaps such as `apps` and `apps/cma` are rejected. Each
-engine is a separate secret namespace: `apps/data/aspire/example` uses the
-`apps` engine and secret path `aspire/example`, while `/data/` is the KV v2 API
-route segment. The same relative path in two engines refers to different
-secrets. Secrets from an older server database are placed under `kv`.
+engine is a separate secret namespace. The reserved `blog` engine is owned by
+the Blog extension and is hidden from the generic secret and engine
+management UI. Secrets from an older server database are placed under `kv`.
 
 Deleting an engine is a soft delete: its secrets remain stored, but the engine is
-unavailable and all Operator and API-token grants to it are removed. Restoring
-the engine makes its secrets available again only after an Admin explicitly
-reassigns access. Existing API tokens are migrated without engine grants, so an
-Admin must assign their engines before they can access secrets.
+unavailable and all Operator grants to it are removed. Restoring the engine
+makes its secrets available again only after an Admin explicitly reassigns
+access.
 Creating an Operator generates a random 12-20 character temporary password
 shown only once in the admin dialog. Copy or record it before closing the
 dialog, then provide it to the Operator through a secure channel. The Operator
@@ -304,20 +302,15 @@ Files stored outside the data directory must be backed up separately.
 
 The restore refuses to overwrite a non-empty destination unless `--replace` is specified. It verifies SHA-256 checksums before installing files with restricted permissions.
 
-## Managed API tokens
+## Application API tokens
 
-After logging in through the web UI at `/tokens.html`, an admin or enabled operator can
-create tokens in the add-token dialog, list, and revoke API tokens. Each token
-requires one or more active engines and can read and list secrets only within
-those engines. By default tokens can also create, update, and delete secrets;
-enable **Read-only token** when creating a token to allow reads and listings
-only. Read-only API tokens receive HTTP 403 `permission denied` for all secret
-mutations. Operators can create and manage only their own
-tokens, and only for engines assigned to their account. Their tokens remain
-bounded by the Operator's current engines. Admins choose from all active engines;
-Operators choose from their assigned engines. The server enforces these limits
-even if an Operator bypasses the web form. Tokens with no configured engines
-cannot access secrets until engines are assigned.
+The admin core does not expose a global token page or data API. Each application
+extension owns its token page, routes, and data namespace. The Blog extension
+provides `/blog/tokens.html` and stores token ownership in the `application`
+column of `api_tokens`. Blog tokens are fixed to the encrypted `blog` secret
+mount and cannot be broadened to other applications or engines. New
+applications should create their own mount, token page, and token routes rather
+than reuse Blog credentials. Blog token management is administrator-only.
 Tokens:
 
 - Must have a unique name
@@ -336,18 +329,13 @@ enforcement is enabled; replacement immediately revokes the previous
 certificate and does not extend the token's expiry. Protect downloaded files as
 secrets.
 
-Management endpoints use a web session. When the optional operator database is
-enabled, Operators can manage API tokens, but
-they can manage only their own tokens, and their tokens cannot access engines
-beyond those assigned to them. Security
-settings and operator-management endpoints require the Admin role:
+Blog token management endpoints use an administrator web session:
 
 ```bash
-POST   /v1/tokens
-GET    /v1/tokens
-PUT    /v1/tokens/{id}/mounts
-POST   /v1/tokens/{id}/certificate
-DELETE /v1/tokens/{id}
+POST   /v1/blog/tokens
+GET    /v1/blog/tokens
+POST   /v1/blog/tokens/{id}/certificate
+DELETE /v1/blog/tokens/{id}
 GET    /v1/settings
 PUT    /v1/settings
 GET    /v1/settings/blocked-login-ips
@@ -391,7 +379,7 @@ Create a token:
 curl --cookie cookies.txt \
   -H 'Content-Type: application/json' \
   -d '{"name":"backup-agent","expires_in_days":365,"readonly":false}' \
-  https://vault.example:9200/v1/tokens
+  https://vault.example:9200/v1/blog/tokens
 ```
 
 `expires_in_days` is optional (defaults to 30) and must be from 1 to 365. The
@@ -424,32 +412,28 @@ it is a compatibility gate, not proof of executable integrity.
 
 Enabling enforcement immediately rejects API calls that lack a valid
 certificate and matching token. Once enabled, create a managed API token from
-`/tokens.html` and download its certificate and private key from the creation
+`/blog/tokens.html` and download its certificate and private key from the creation
 dialog, or use **Issue certificate** for an existing token. The private key is
 delivered over HTTPS and is not available for later download. Then run:
 
 ```bash
-VAULT_TOKEN="$VAULT_API_TOKEN" ./bin/admin-panel \
-  --url https://vault.example:9200/api \
-  --token "$VAULT_TOKEN" \
-  --ca_cert /path/to/admin-panel-ca.pem \
-  --client_cert ./vault-client-cert.pem \
-  --client_key ./vault-client-key.pem \
-  --secret_name kv \
-  --secret_path app/database \
-  --output_mode file \
-  --output_format env \
-  --output_path ./database.env
+curl --fail \
+  -H "X-Vault-Token: $VAULT_API_TOKEN" \
+  --cacert /path/to/admin-panel-ca.pem \
+  --cert ./admin-client-cert.pem \
+  --key ./admin-client-key.pem \
+  https://vault.example:9200/api/blog/v1/posts
 ```
 
 After downloading the key files, restrict their permissions:
 
 ```bash
-chmod 600 ./vault-client-cert.pem ./vault-client-key.pem
+chmod 600 ./admin-client-cert.pem ./admin-client-key.pem
 ```
 
-`--ca_cert` verifies the Vault **server** certificate. The downloaded client
-certificate authenticates the CLI to the Vault API; do not use `--insecure`.
+`--cacert` verifies the admin server certificate. The downloaded client
+certificate authenticates the Blog application to the Blog API; do not use
+`--insecure`.
 The managed client CA and its encrypted signing key are stored in the encrypted
 Vault database and are preserved by the normal server database backup.
 
@@ -555,49 +539,25 @@ Recommended deployment controls:
 
 ## API authentication
 
-External API endpoints use `/api` and token authentication:
-
-The route is `/api/v1/{mount}/data/{path}` (and `/metadata/{path}` for KV v2
-metadata). For example, `/api/v1/apps/data/aspire/example` uses mount `apps`
-and secret path `aspire/example`; `/data/` is part of the API route, not the
-mount name or secret path. Mounts are separate namespaces and tokens must be
-granted the exact mount they use.
-
-`GET /api/v1/{mount}/metadata` lists the mount's immediate child keys. The
-server maintains a materialized listing index alongside secret version changes;
-only current versions that are neither deleted nor destroyed appear in the
-listing. Existing secrets are indexed during database initialization.
-JSON API responses are gzip-compressed when the request includes
-`Accept-Encoding: gzip`; responses vary on `Accept-Encoding`.
+The admin core has no external data API. Enabled applications define their own
+API roots and credentials. The Blog application exposes published posts:
 
 ```bash
-# Read a KV secret
+# List published posts
 curl --cacert /path/to/ca.pem \
   -H 'X-Vault-Token: MANAGED_API_TOKEN' \
-  https://localhost:9200/api/v1/kv/data/app/database
+  https://localhost:9200/api/blog/v1/posts
 
-# Write a new immutable version; CAS 0 means the path must not exist
+# Read one published post
 curl --cacert /path/to/ca.pem \
   -H 'X-Vault-Token: MANAGED_API_TOKEN' \
-  -H 'Content-Type: application/json' \
-  -X PUT -d '{"data":{"username":"app","password":"secret"},"options":{"cas":0}}' \
-  https://localhost:9200/api/v1/kv/data/app/database
-
-# Read a specific version and inspect version metadata
-curl --cacert /path/to/ca.pem -H 'X-Vault-Token: MANAGED_API_TOKEN' \
-  'https://localhost:9200/api/v1/kv/data/app/database?version=1'
-curl --cacert /path/to/ca.pem -H 'X-Vault-Token: MANAGED_API_TOKEN' \
-  https://localhost:9200/api/v1/kv/metadata/app/database
-
-# Soft-delete, restore, or permanently destroy selected versions
-curl --cacert /path/to/ca.pem -H 'X-Vault-Token: MANAGED_API_TOKEN' \
-  -X DELETE https://localhost:9200/api/v1/kv/data/app/database
-curl --cacert /path/to/ca.pem -H 'X-Vault-Token: MANAGED_API_TOKEN' \
-  -H 'Content-Type: application/json' -X POST -d '{"versions":[1]}' \
-  https://localhost:9200/api/v1/kv/undelete/app/database
+  https://localhost:9200/api/blog/v1/posts/welcome
 ```
 
-Web routes such as `/`, `/v1/setup`, `/v1/auth/login`, and `/v1/secrets/...` use an HttpOnly session cookie.
+Blog tokens cannot access the generic Secrets application, and credentials for a
+future extension must be issued from that extension's own token page. Web routes
+such as `/`, `/v1/setup`, `/v1/auth/login`, and `/v1/secrets/...` use an
+HttpOnly session cookie.
 
 Admins manage engines through `/mounts.html` or the `/v1/mounts` management
 endpoints. `GET /v1/mounts` returns engines available to the current web user;
@@ -607,7 +567,10 @@ administrator-only.
 Open `/secrets.html` to browse secrets grouped by their first two path segments within the selected mount. Each group is paginated independently, and selecting a secret opens it in the editor at `/secret.html`. The editor shows the current version and a version selector; older versions are read-only, while selecting the current version enables editing. The editor breadcrumb links back to each ancestor path; nested paths open a filtered secret list.
 Secret path segments and mount-name segments are 1–127 characters and may contain only ASCII letters, digits, and hyphens. Underscores and dots are rejected. Secret paths are unique within each mount.
 
-Each successful write creates a monotonically increasing version; prior versions are retained. The API accepts `options.cas` on writes (`0` means create-only; a positive value must match the current version) and accepts `?version=N` on reads. `DELETE /data/{path}` soft-deletes the current version. Use `POST /delete/{path}`, `POST /undelete/{path}`, and `POST /destroy/{path}` with `{"versions":[N,...]}` to manage selected versions. Destroying a version clears its ciphertext from the active database and cannot be undone through the API; this operation requires a token created by an active administrator. Database backups or SQLite WAL files created before destruction may still contain the prior encrypted data. Version metadata is available from `GET /metadata/{path}`. These endpoints require a token grant for the API route's mount.
+Blog edits create monotonically increasing encrypted secret versions. Prior
+versions remain in the application database, and compare-and-set prevents a
+stale administrator edit from overwriting a newer post. The public Blog API
+returns only the current published version.
 
 ## Audit log
 

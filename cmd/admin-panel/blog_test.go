@@ -1,8 +1,10 @@
 package main
 
 import (
+	"database/sql"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"testing"
 )
 
@@ -18,6 +20,9 @@ func TestBlogExtensionRoutesReturnNotFoundWhenDisabled(t *testing.T) {
 		{"read", "/v1/blog/posts/welcome", s.getBlogPost},
 		{"write", "/v1/blog/posts/welcome", s.putBlogPost},
 		{"delete", "/v1/blog/posts/welcome", s.deleteBlogPost},
+		{"token page", "/blog/tokens.html", s.serveBlogTokens},
+		{"token list", "/v1/blog/tokens", s.listAPITokens},
+		{"token API", "/api/blog/v1/posts", s.listBlogAPI},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -31,5 +36,39 @@ func TestBlogExtensionRoutesReturnNotFoundWhenDisabled(t *testing.T) {
 				t.Fatalf("status = %d, want %d", response.Code, http.StatusNotFound)
 			}
 		})
+	}
+}
+
+func TestBlogExtensionMovesLegacyPostsIntoBlogMount(t *testing.T) {
+	db, err := sql.Open("sqlite3", filepath.Join(t.TempDir(), "secrets.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	if err := initializeSecretsDatabase(db); err != nil {
+		t.Fatal(err)
+	}
+	s := &server{secretsDB: db}
+	if _, _, err := s.writeSecretVersion("kv/blog/posts/welcome", "ciphertext", "admin", nil); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := s.enableBlogExtension(); err != nil {
+		t.Fatal(err)
+	}
+
+	var oldExists, newExists, mountExists int
+	if err := db.QueryRow("SELECT EXISTS(SELECT 1 FROM secrets WHERE path = ?)", "kv/blog/posts/welcome").Scan(&oldExists); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.QueryRow("SELECT EXISTS(SELECT 1 FROM secrets WHERE path = ?)", "blog/posts/welcome").Scan(&newExists); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.QueryRow("SELECT EXISTS(SELECT 1 FROM secret_mounts WHERE name = ?)", blogMount).Scan(&mountExists); err != nil {
+		t.Fatal(err)
+	}
+	if oldExists != 0 || newExists != 1 || mountExists != 1 {
+		t.Fatalf("migration state old=%d new=%d mount=%d", oldExists, newExists, mountExists)
 	}
 }

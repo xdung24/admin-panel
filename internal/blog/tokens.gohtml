@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>API Tokens - {{appName}}</title>
+  <title>Blog API Tokens - {{.AppName}}</title>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300italic,700,700italic">
   <link rel="stylesheet" href="/normalize.css">
   <link rel="stylesheet" href="/miligram.css">
@@ -13,7 +13,7 @@
 <body>
 <main class="app-shell">
   <header class="app-header">
-    <h1 class="brand"><a href="/">{{appName}}</a></h1>
+    <h1 class="brand"><a href="/">{{.AppName}}</a></h1>
     <nav class="app-nav" aria-label="Admin navigation">
       <button class="app-nav-toggle" type="button" aria-label="Open navigation menu" aria-expanded="false" aria-controls="app-nav-links">
         <svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24">
@@ -21,14 +21,8 @@
         </svg>
       </button>
       <div id="app-nav-links" class="app-nav-links">
-        {{if .IsAdmin}}<a class="button button-outline" href="/mounts.html">Engines</a>{{end}}
-        <a class="button button-outline" href="/secrets.html">Secrets</a>
-        <a class="button" aria-current="page" href="/tokens.html">API</a>
-        {{if and .IsAdmin .HasBlog}}<a class="button button-outline" href="/blog.html">Blog</a>{{end}}
-        {{if or .IsAdmin .AllowOperatorAudit}}<a class="button button-outline" href="/audits.html">Audit</a>{{end}}
-        {{if and .IsAdmin .HasOperators}}<a class="button button-outline" href="/operators.html">Operators</a>{{end}}
-        {{if and .IsAdmin .HasBackup}}<a class="button button-outline" href="/backup.html">Backup</a>{{end}}
-        {{if .IsAdmin}}<a class="button button-outline" href="/security.html">Security</a>{{end}}
+        <a class="button button-outline" href="/blog.html">Blog posts</a>
+        <a class="button" aria-current="page" href="/blog/tokens.html">Blog API</a>
         <a class="button button-outline" href="/account.html">Account</a>
       </div>
     </nav>
@@ -36,8 +30,8 @@
   <div id="error" class="notice" role="alert"></div>
   <section class="panel">
     <div class="token-page-header">
-      <h2 class="section-label">API tokens</h2>
-      <button id="openCreateToken" type="button" {{if not .IsAdmin}}disabled{{end}}>Add token</button>
+      <h2 class="section-label">Blog API tokens</h2>
+      <button id="openCreateToken" type="button">Add token</button>
     </div>
     <ul id="tokens"></ul>
   </section>
@@ -59,15 +53,11 @@
         <option value="180">180 days</option>
         <option value="365">365 days</option>
       </select>
-      <label for="tokenMounts">Allowed engines</label>
-      <select id="tokenMounts" name="mounts" multiple required size="5"></select>
       <label class="checkbox-label" for="tokenReadonly">
         <input id="tokenReadonly" name="readonly" type="checkbox">
         Read-only token
       </label>
-      <p class="muted">Read-only tokens can read and list secrets, but cannot create, update, or delete them.</p>
-      {{if not .IsAdmin}}<p class="muted">Only engines assigned to your operator account are available.</p>{{end}}
-      <p class="muted">Each selected engine grants access to all its secret paths.</p>
+      <p class="muted">Every token is restricted to the Blog application. Read-only tokens can read and list blog posts.</p>
       {{if .EnforceMTLS}}<p class="muted">The client certificate expires at the same time as the token.</p>{{end}}
     </div>
     <p id="dialogError" class="notice" role="alert"></p>
@@ -82,7 +72,7 @@
     </section>
     <div id="credentialDownloads" class="row-actions" hidden></div>
     <section id="sampleCommandPanel" class="credential-panel" hidden>
-      <h3 id="sampleCommandTitle">Sample admin-panel command</h3>
+      <h3 id="sampleCommandTitle">Sample Blog API request</h3>
       <div class="credential-copy-row">
         <pre id="sampleCommand"><code></code></pre>
       </div>
@@ -90,20 +80,6 @@
     <div class="row-actions admin-dialog-actions">
       <button id="createToken" type="submit">Create token</button>
       <button id="finishCreateToken" type="button" hidden>Done</button>
-    </div>
-  </form>
-</dialog>
-<dialog id="editTokenMountsDialog" class="admin-dialog" aria-labelledby="editTokenMountsTitle">
-  <form id="editTokenMountsForm">
-    <div class="admin-dialog-heading">
-      <h2 id="editTokenMountsTitle">Edit token access</h2>
-      <button id="closeEditTokenMounts" class="button button-outline" type="button">Close</button>
-    </div>
-    <div id="editTokenMountsError" class="notice" role="alert"></div>
-    <label for="editTokenMounts">Allowed engines</label>
-    <select id="editTokenMounts" multiple required size="5"></select>
-    <div class="row-actions admin-dialog-actions">
-      <button type="submit">Save access</button>
     </div>
   </form>
 </dialog>
@@ -116,47 +92,19 @@
 <script>
 window.vaultTimezone = {{if .Timezone}}{{.Timezone}}{{else}}"UTC"{{end}};
 const enforceMTLS = {{if .EnforceMTLS}}true{{else}}false{{end}};
-const isAdmin = {{if .IsAdmin}}true{{else}}false{{end}};
 const errorBox = document.getElementById('error');
 const createDialog = document.getElementById('createTokenDialog');
-const editMountsDialog = document.getElementById('editTokenMountsDialog');
 let apiTokens = [];
 let newCredentials = null;
-let editingTokenId = 0;
-let allowedMounts = [];
-
 function showError(message) { errorBox.textContent = message || ''; }
-function readMountValues(id) {
-  return Array.from(document.getElementById(id).selectedOptions, option => option.value);
-}
-function setMountValues(id, mounts) {
-  const control = document.getElementById(id);
-  for (const option of control.options) option.selected = mounts.includes(option.value);
-}
-function populateMountChoices(id) {
-  const select = document.getElementById(id);
-  select.replaceChildren();
-  for (const mount of allowedMounts) {
-    const option = document.createElement('option');
-    option.value = mount;
-    option.textContent = mount;
-    select.append(option);
-  }
-}
-function sampleCommand(mount) {
+function sampleCommand() {
   return [
-    'export VAULT_TOKEN="PASTE_COPIED_TOKEN_HERE"',
-    'admin-panel \\',
-    '  --url https://admin.example:9200/api \\',
-    '  --token "$VAULT_TOKEN" \\',
-    '  --ca_cert /path/to/admin-panel-ca.pem \\',
-    '  --client_cert ./admin-client-cert.pem \\',
-    '  --client_key ./admin-client-key.pem \\',
-    '  --secret_name ' + mount + ' \\',
-    '  --secret_path app/database \\',
-    '  --output_mode file \\',
-    '  --output_format env \\',
-    '  --output_path ./database.env'
+    'curl --fail \\',
+    '  --header "X-Vault-Token: PASTE_COPIED_TOKEN_HERE" \\',
+    '  --cacert /path/to/admin-panel-ca.pem \\',
+    '  --cert ./admin-client-cert.pem \\',
+    '  --key ./admin-client-key.pem \\',
+    '  https://admin.example:9200/api/blog/v1/posts'
   ].join('\n');
 }
 async function copyText(text, statusId, button) {
@@ -180,7 +128,7 @@ function downloadCredential(filename, contents) {
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-function showCreatedCredentials(certificate, privateKey, token, mount) {
+function showCreatedCredentials(certificate, privateKey, token) {
   const hasCertificate = enforceMTLS && Boolean(certificate && privateKey);
   const credentialDownloads = document.getElementById('credentialDownloads');
   credentialDownloads.replaceChildren();
@@ -206,12 +154,9 @@ function showCreatedCredentials(certificate, privateKey, token, mount) {
     privateKeyButton.onclick = () => downloadCredential('admin-client-key.pem', newCredentials.privateKey);
     credentialDownloads.append(certificateButton, privateKeyButton);
     credentialDownloads.hidden = false;
-    const sampleMount = mount || readMountValues('tokenMounts')[0] || allowedMounts[0];
     const samplePanel = document.getElementById('sampleCommandPanel');
-    samplePanel.hidden = !sampleMount;
-    if (sampleMount) {
-      document.getElementById('sampleCommand').querySelector('code').textContent = sampleCommand(sampleMount);
-    }
+    samplePanel.hidden = false;
+    document.getElementById('sampleCommand').querySelector('code').textContent = sampleCommand();
   }
   const tokenPanel = document.getElementById('tokenCopyPanel');
   tokenPanel.hidden = !token;
@@ -235,7 +180,7 @@ async function api(url, options = {}) {
 
 async function refreshTokens() {
   try {
-    apiTokens = await api('/v1/tokens');
+    apiTokens = await api('/v1/blog/tokens');
     renderTokens();
   } catch (error) { showError(error.message); }
 }
@@ -258,25 +203,12 @@ function renderTokens() {
       ? 'client cert expires ' + window.vaultFormatDateTime(token.certificate_expires_at)
       : 'no client certificate';
     metadata.textContent = state + (token.readonly ? ', read-only' : ', read/write') + ', token expires ' + window.vaultFormatDateTime(token.expires_at)
-      + (certificateText ? '; ' + certificateText : '') + '; allowed engines: '
-      + (token.mounts.length ? token.mounts.join(', ') : 'none');
+      + (certificateText ? '; ' + certificateText : '') + '; application: blog';
     details.append(name, metadata);
     li.appendChild(details);
     if (active) {
       const actions = document.createElement('div');
       actions.className = 'row-actions token-actions';
-      const editMounts = document.createElement('button');
-      editMounts.className = 'button button-outline';
-      editMounts.textContent = 'Edit engines';
-      editMounts.type = 'button';
-      editMounts.onclick = () => {
-        editingTokenId = token.id;
-        document.getElementById('editTokenMountsTitle').textContent = `Edit engines for ${token.name}`;
-        document.getElementById('editTokenMountsError').textContent = '';
-        setMountValues('editTokenMounts', token.mounts);
-        editMountsDialog.showModal();
-      };
-      actions.appendChild(editMounts);
       if (enforceMTLS) {
         const certificateButton = document.createElement('button');
         certificateButton.className = 'button button-outline';
@@ -295,13 +227,13 @@ function renderTokens() {
           if (!confirmed) return;
           certificateButton.disabled = true;
           try {
-            const result = await api('/v1/tokens/' + token.id + '/certificate', {method:'POST'});
+            const result = await api('/v1/blog/tokens/' + token.id + '/certificate', {method:'POST'});
             document.getElementById('createTokenTitle').textContent = 'Client certificate issued';
             document.getElementById('tokenFormFields').hidden = true;
             document.getElementById('credentialNotice').textContent = 'Download and protect these files now. The private key is not stored for later download.';
             document.getElementById('createToken').hidden = true;
             document.getElementById('finishCreateToken').hidden = false;
-            showCreatedCredentials(result.client_certificate, result.client_private_key, null, token.mounts[0]);
+            showCreatedCredentials(result.client_certificate, result.client_private_key, null);
             createDialog.showModal();
             await refreshTokens();
           } catch (error) {
@@ -323,7 +255,7 @@ function renderTokens() {
         });
         if (!confirmed) return;
         try {
-          await api('/v1/tokens/' + token.id, {method:'DELETE'});
+          await api('/v1/blog/tokens/' + token.id, {method:'DELETE'});
           await refreshTokens();
         } catch (error) { showError(error.message); }
       };
@@ -373,7 +305,6 @@ createDialog.addEventListener('close', () => {
   document.getElementById('tokenName').value = '';
   document.getElementById('tokenLifetimeDays').value = '30';
   document.getElementById('tokenReadonly').checked = false;
-  setMountValues('tokenMounts', []);
   document.getElementById('credentialNotice').textContent = '';
   document.getElementById('credentialNotice').hidden = true;
   document.getElementById('dialogError').textContent = '';
@@ -413,13 +344,12 @@ document.getElementById('createTokenForm').addEventListener('submit', async even
   createButton.disabled = true;
   closeButton.disabled = true;
   try {
-    const result = await api('/v1/tokens', {
+    const result = await api('/v1/blog/tokens', {
       method:'POST',
       headers:{'Content-Type':'application/json'},
       body:JSON.stringify({
         name,
         expires_in_days:Number(document.getElementById('tokenLifetimeDays').value),
-        mounts:readMountValues('tokenMounts'),
         readonly:document.getElementById('tokenReadonly').checked
       })
     });
@@ -429,7 +359,7 @@ document.getElementById('createTokenForm').addEventListener('submit', async even
     document.getElementById('credentialNotice').textContent = hasCertificate
       ? 'Copy the token and download both credential files now. The token will not be shown again.'
       : 'Copy the token now. It will not be shown again after closing.';
-    showCreatedCredentials(result.client_certificate, result.client_private_key, result.token, readMountValues('tokenMounts')[0]);
+    showCreatedCredentials(result.client_certificate, result.client_private_key, result.token);
     createButton.hidden = true;
     document.getElementById('finishCreateToken').hidden = false;
     await refreshTokens();
@@ -443,39 +373,9 @@ document.getElementById('createTokenForm').addEventListener('submit', async even
 
 
 async function initializeTokenPage() {
-  try {
-    const result = await api('/v1/mounts');
-    allowedMounts = result.mounts;
-    populateMountChoices('tokenMounts');
-    populateMountChoices('editTokenMounts');
-    if (!isAdmin) {
-      document.getElementById('openCreateToken').disabled = false;
-    }
-  } catch (error) {
-    showError(error.message);
-  }
   await refreshTokens();
 }
 initializeTokenPage();
-document.getElementById('closeEditTokenMounts').addEventListener('click', () => editMountsDialog.close());
-document.getElementById('editTokenMountsForm').addEventListener('submit', async event => {
-  event.preventDefault();
-  const error = document.getElementById('editTokenMountsError');
-  error.textContent = '';
-  try {
-    await api('/v1/tokens/' + editingTokenId + '/mounts', {
-      method:'PUT',
-      headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({
-        mounts:readMountValues('editTokenMounts')
-      })
-    });
-    editMountsDialog.close();
-    await refreshTokens();
-  } catch (failure) {
-    error.textContent = failure.message;
-  }
-});
 </script>
 <script>
 const appNav = document.querySelector('.app-nav');

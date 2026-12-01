@@ -39,7 +39,7 @@ func TestPutPersistsPostInSecretNamespace(t *testing.T) {
 	if response.Code != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", response.Code, response.Body.String())
 	}
-	if storedPath != "blog/posts/welcome" {
+	if storedPath != "posts/welcome" {
 		t.Fatalf("secret path = %q", storedPath)
 	}
 	var stored Post
@@ -95,7 +95,7 @@ func TestReadRejectsSecretPathIdentityMismatch(t *testing.T) {
 		ReadSecret: func(string) ([]byte, int64, error) { return stored, 1, nil },
 	})
 
-	_, err = handler.readPost("blog/posts/welcome")
+	_, err = handler.readPost("posts/welcome")
 	if err == nil || errors.Is(err, ErrNotFound) {
 		t.Fatal("expected identity validation error")
 	}
@@ -139,5 +139,28 @@ func TestReadExtensionEnabled(t *testing.T) {
 	enabled, err = ReadExtensionEnabled(db)
 	if err != nil || !enabled {
 		t.Fatalf("configured enabled = %t, error = %v", enabled, err)
+	}
+}
+
+func TestRenderTokensPageIsBlogOwned(t *testing.T) {
+	handler := NewHandler(Dependencies{})
+	response := httptest.NewRecorder()
+
+	if err := handler.RenderTokensPage(response, PageOptions{AppName: "Example Admin"}); err != nil {
+		t.Fatal(err)
+	}
+	body := response.Body.String()
+	for _, marker := range []string{
+		"Blog API Tokens - Example Admin",
+		`href="/blog/tokens.html"`,
+		"/v1/blog/tokens",
+		"/api/blog/v1/posts",
+	} {
+		if !bytes.Contains([]byte(body), []byte(marker)) {
+			t.Errorf("missing marker %q", marker)
+		}
+	}
+	if bytes.Contains([]byte(body), []byte(`/v1/tokens`)) || bytes.Contains([]byte(body), []byte(`href="/tokens.html"`)) {
+		t.Error("token page still uses the global token surface")
 	}
 }

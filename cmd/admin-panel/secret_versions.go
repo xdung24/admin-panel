@@ -330,8 +330,8 @@ func (s *server) apiTokenOwnerIsAdmin(r *http.Request) (bool, error) {
 	var createdBy sql.NullString
 	_, err := measureDBQuery(r, func() (struct{}, error) {
 		return struct{}{}, s.db.QueryRow(
-			"SELECT created_by FROM api_tokens WHERE token_hash = ? AND revoked_at IS NULL AND expires_at >= ?",
-			hex.EncodeToString(hash[:]), time.Now().Unix(),
+			"SELECT created_by FROM api_tokens WHERE application = ? AND token_hash = ? AND revoked_at IS NULL AND expires_at >= ?",
+			blogApplication, hex.EncodeToString(hash[:]), time.Now().Unix(),
 		).Scan(&createdBy)
 	})
 	if err != nil {

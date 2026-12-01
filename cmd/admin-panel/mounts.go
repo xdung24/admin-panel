@@ -47,7 +47,7 @@ func (s *server) activeMountNames() ([]string, error) {
 
 func (s *server) activeMountNamesForRequest(r *http.Request) ([]string, error) {
 	return measureDBQueryNamed(r, "mount_resolution", func() ([]string, error) {
-		rows, err := s.secretsDB.Query("SELECT name FROM secret_mounts WHERE deleted_at IS NULL ORDER BY name")
+		rows, err := s.secretsDB.Query("SELECT name FROM secret_mounts WHERE name != ? AND deleted_at IS NULL ORDER BY name", blogMount)
 		if err != nil {
 			return nil, err
 		}
@@ -159,7 +159,8 @@ func (s *server) listManagedMounts(w http.ResponseWriter, r *http.Request) {
 			  )
 		)
 		FROM secret_mounts m
-		ORDER BY m.name`)
+		WHERE m.name != ?
+		ORDER BY m.name`, blogMount)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not list secret mounts"})
 		return
@@ -204,6 +205,10 @@ func (s *server) createMount(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	request.Name = strings.TrimSpace(request.Name)
+	if request.Name == blogMount {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "blog is reserved for the Blog application"})
+		return
+	}
 	if !validSecretMount(request.Name) {
 		s.recordAuditEvent(r, "create_mount", "failure", actor, "web", "secret-mount", "invalid_mount")
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "mount name must contain valid slash-separated path segments"})
@@ -263,6 +268,10 @@ func (s *server) softDeleteMount(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "valid mount name is required"})
 		return
 	}
+	if request.Name == blogMount {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "the Blog application mount cannot be deleted"})
+		return
+	}
 	active, err := s.mountExists(request.Name, false)
 	if err != nil {
 		s.recordAuditEvent(r, "delete_mount", "failure", actor, "web", request.Name, "storage_error")
@@ -315,6 +324,10 @@ func (s *server) restoreMount(w http.ResponseWriter, r *http.Request) {
 	if err := json.NewDecoder(r.Body).Decode(&request); err != nil || !validSecretMount(request.Name) {
 		s.recordAuditEvent(r, "restore_mount", "failure", actor, "web", "secret-mount", "invalid_request")
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "valid mount name is required"})
+		return
+	}
+	if request.Name == blogMount {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "secret mount not found"})
 		return
 	}
 	result, err := s.secretsDB.Exec(

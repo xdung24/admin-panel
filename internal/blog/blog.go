@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-const SecretNamespace = "blog/posts/"
+const SecretNamespace = "posts/"
 const EnabledSetting = "blog_extension_enabled"
 
 var (
@@ -64,12 +64,13 @@ type PageOptions struct {
 	HasOperators bool
 	HasBackup    bool
 	Timezone     string
+	EnforceMTLS  bool
 }
 
-//go:embed blog.gohtml
+//go:embed *.gohtml
 var pageFiles embed.FS
 
-var pageTemplate = template.Must(template.ParseFS(pageFiles, "blog.gohtml"))
+var pageTemplate = template.Must(template.ParseFS(pageFiles, "*.gohtml"))
 
 func NewHandler(deps Dependencies) *Handler {
 	return &Handler{deps: deps}
@@ -93,6 +94,15 @@ func ReadExtensionEnabled(db *sql.DB) (bool, error) {
 func (h *Handler) RenderPage(w http.ResponseWriter, options PageOptions) error {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	return pageTemplate.ExecuteTemplate(w, "blog.gohtml", options)
+}
+
+func (h *Handler) RenderTokensPage(w http.ResponseWriter, options PageOptions) error {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	return pageTemplate.ExecuteTemplate(w, "tokens.gohtml", options)
+}
+
+func ValidSlug(value string) bool {
+	return validSlug.MatchString(value)
 }
 
 func (h *Handler) List(w http.ResponseWriter, r *http.Request) {

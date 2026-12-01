@@ -110,6 +110,7 @@ class ServerTest:
         operator_db: bool = False,
         enable_backup: bool = False,
         enable_operators: bool = False,
+        enable_blog: bool = True,
     ):
         self.port = port
         self.http_port = http_port
@@ -117,6 +118,7 @@ class ServerTest:
         self.operator_db = operator_db
         self.enable_backup = enable_backup
         self.enable_operators = enable_operators
+        self.enable_blog = enable_blog
         self.temp = tempfile.TemporaryDirectory()
         self.path = Path(self.temp.name)
         self.cert = self.path / "test-cert.pem"
@@ -251,6 +253,7 @@ class ServerTest:
                 "password_confirmation": self.password,
                 "enable_backup": self.enable_backup,
                 "enable_operators": self.enable_operators,
+                "enable_blog": self.enable_blog,
             },
         )
         assert_status(201, status, "set up vault server")
@@ -303,7 +306,7 @@ class ServerTest:
             data["expires_in_days"] = expires_in_days
         status, body = self.client.json(
             "POST",
-            f"{self.management_url}/v1/tokens",
+            f"{self.management_url}/v1/blog/tokens",
             data=data,
         )
         assert_status(201, status, f"create managed API token {name}")

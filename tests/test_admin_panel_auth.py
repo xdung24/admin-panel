@@ -83,7 +83,7 @@ def main() -> None:
             "TOTP enrollment and enforcement are disabled by default",
         )
         server.enroll_totp()
-        status, token_page = server.client.request("GET", f"{server.https_url}/tokens.html")
+        status, token_page = server.client.request("GET", f"{server.https_url}/blog/tokens.html")
         assert_status(200, status, "open canonical API tokens page")
         require(b"const enforceMTLS = false;" in token_page, "token page receives disabled mTLS setting")
         require(b'<dialog id="createTokenDialog"' in token_page, "token creation dialog")
@@ -322,15 +322,10 @@ def main() -> None:
             b'href="/security.html"' not in operator_secrets and b'href="/operators.html"' not in operator_secrets,
             "hide Admin navigation from operators",
         )
-        status, _ = operator_client.request("GET", f"{server.https_url}/v1/tokens")
-        assert_status(200, status, "allow operator token management")
-        status, operator_token_page = operator_client.request("GET", f"{server.https_url}/tokens.html")
-        assert_status(200, status, "open operator token management page")
-        require(
-            b'<select id="tokenMounts" name="mounts" multiple' in operator_token_page
-            and b'<select id="editTokenMounts" multiple' in operator_token_page,
-            "restrict operator token mount choices to assigned mounts",
-        )
+        status, _ = operator_client.request("GET", f"{server.https_url}/v1/blog/tokens")
+        assert_status(403, status, "deny operator Blog token management")
+        status, operator_token_page = operator_client.request("GET", f"{server.https_url}/blog/tokens.html")
+        assert_status(403, status, "deny operator Blog token page")
         status, _ = operator_client.request("GET", f"{server.https_url}/v1/audit")
         assert_status(200, status, "allow operator audit access")
         status, _ = server.client.json(
@@ -381,8 +376,8 @@ def main() -> None:
 
         require(b'id="tokenLifetimeDays"' in token_page, "token expiry control")
         status, legacy_token_page = server.client.request("GET", f"{server.https_url}/token.html")
-        assert_status(200, status, "redirect legacy API tokens URL")
-        require(b"/tokens.html" in legacy_token_page, "legacy token URL canonical target")
+        assert_status(404, status, "removed legacy API tokens URL")
+        require(legacy_token_page, "legacy token URL is removed")
 
         status, _ = server.client.request(
             "GET",
@@ -415,7 +410,7 @@ def main() -> None:
 
         status, _ = server.client.json(
             "POST",
-            f"{server.http_url}/v1/tokens",
+            f"{server.http_url}/v1/blog/tokens",
             data={"name": "insecure-token", "mounts": ["kv"]},
             headers=server.cookie_header(),
         )
@@ -423,13 +418,13 @@ def main() -> None:
 
         status, _ = server.client.json(
             "POST",
-            f"{server.https_url}/v1/tokens",
+            f"{server.https_url}/v1/blog/tokens",
             data={"name": "invalid-expiry", "expires_in_days": 366, "mounts": ["kv"]},
         )
         assert_status(400, status, "reject token lifetime above one year")
         status, _ = server.client.json(
             "POST",
-            f"{server.https_url}/v1/tokens",
+            f"{server.https_url}/v1/blog/tokens",
             data={"name": "invalid-expiry", "expires_in_days": 0, "mounts": ["kv"]},
         )
         assert_status(400, status, "reject non-positive token lifetime")
@@ -448,7 +443,7 @@ def main() -> None:
         )
         status, _ = server.client.json(
             "POST",
-            f"{server.https_url}/v1/tokens/{token_id}/certificate",
+            f"{server.https_url}/v1/blog/tokens/{token_id}/certificate",
         )
         assert_status(409, status, "reject certificate issuance while mTLS is disabled")
         _, token_audit = server.client.json(
@@ -469,7 +464,7 @@ def main() -> None:
 
         status, duplicate_name = server.client.json(
             "POST",
-            f"{server.https_url}/v1/tokens",
+            f"{server.https_url}/v1/blog/tokens",
             data={"name": "backup-agent", "mounts": ["kv"]},
         )
         assert_status(409, status, "reject duplicate API token name")
@@ -488,7 +483,7 @@ def main() -> None:
             "readonly-agent", readonly=True
         )
         require(readonly_token_data["readonly"] is True, "create readonly API token")
-        _, tokens = server.client.json("GET", f"{server.https_url}/v1/tokens")
+        _, tokens = server.client.json("GET", f"{server.https_url}/v1/blog/tokens")
         require(
             sum(token["name"] == "backup-agent" for token in tokens) == 1,
             "keep one token per name",
@@ -600,12 +595,12 @@ def main() -> None:
             data={"enforce_mtls": True},
         )
         assert_status(200, status, "enable API mTLS")
-        status, enabled_token_page = server.client.request("GET", f"{server.https_url}/tokens.html")
+        status, enabled_token_page = server.client.request("GET", f"{server.https_url}/blog/tokens.html")
         assert_status(200, status, "open token page with mTLS enabled")
         require(b"const enforceMTLS = true;" in enabled_token_page, "token page receives enabled mTLS setting")
         status, issued = server.client.json(
             "POST",
-            f"{server.https_url}/v1/tokens/{token_id}/certificate",
+            f"{server.https_url}/v1/blog/tokens/{token_id}/certificate",
         )
         assert_status(201, status, "issue certificate for existing token when mTLS is enabled")
         require(issued["client_certificate_expires_at"] == token_data["expires_at"], "issued certificate matches token expiry")
@@ -614,12 +609,12 @@ def main() -> None:
         token_data.update(issued)
         status, _ = server.client.json(
             "POST",
-            f"{server.https_url}/v1/tokens/{max_token_id}/certificate",
+            f"{server.https_url}/v1/blog/tokens/{max_token_id}/certificate",
         )
         assert_status(201, status, "issue certificate for max-lifetime token")
         status, replacement = server.client.json(
             "POST",
-            f"{server.https_url}/v1/tokens/{max_token_id}/certificate",
+            f"{server.https_url}/v1/blog/tokens/{max_token_id}/certificate",
         )
         assert_status(201, status, "replace certificate for existing token")
         require(replacement["client_certificate_expires_at"] == max_token_data["expires_at"], "replacement certificate matches token expiry")
@@ -689,10 +684,10 @@ def main() -> None:
         require(any(e["outcome"] == "failure" for e in audit["events"]), "API failure audit")
         print("PASS: audit successful and failed managed API operations")
 
-        _, tokens = server.client.json("GET", f"{server.https_url}/v1/tokens")
+        _, tokens = server.client.json("GET", f"{server.https_url}/v1/blog/tokens")
         require(any(token["name"] == "backup-agent" for token in tokens), "list token")
         print("PASS: list managed API tokens")
-        status, _ = server.client.request("DELETE", f"{server.https_url}/v1/tokens/{token_id}")
+        status, _ = server.client.request("DELETE", f"{server.https_url}/v1/blog/tokens/{token_id}")
         assert_status(200, status, "revoke API token")
         _, revoke_audit = server.client.json(
             "GET",

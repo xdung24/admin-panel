@@ -130,8 +130,8 @@ func (s *server) apiSecretAccessForRequest(w http.ResponseWriter, r *http.Reques
 	var readonly int
 	_, err := measureDBQueryNamed(r, "token_scope_lookup", func() (struct{}, error) {
 		return struct{}{}, s.db.QueryRow(
-			"SELECT secret_mounts, created_by, readonly FROM api_tokens WHERE token_hash = ? AND revoked_at IS NULL AND expires_at >= ?",
-			hex.EncodeToString(hash[:]), time.Now().Unix(),
+			"SELECT secret_mounts, created_by, readonly FROM api_tokens WHERE application = ? AND token_hash = ? AND revoked_at IS NULL AND expires_at >= ?",
+			blogApplication, hex.EncodeToString(hash[:]), time.Now().Unix(),
 		).Scan(&encoded, &createdBy, &readonly)
 	})
 	if err != nil {

@@ -348,7 +348,7 @@ func TestTemporaryPasswordSessionRestrictsAccess(t *testing.T) {
 		response.Header().Get("Location") != "/account.html?password=required" {
 		t.Fatalf("secrets redirect = %d to %q", response.Code, response.Header().Get("Location"))
 	}
-	if response := request(http.MethodGet, "/v1/tokens"); response.Code != http.StatusForbidden {
+	if response := request(http.MethodGet, "/v1/blog/tokens"); response.Code != http.StatusForbidden {
 		t.Fatalf("tokens API status = %d, want %d", response.Code, http.StatusForbidden)
 	}
 }

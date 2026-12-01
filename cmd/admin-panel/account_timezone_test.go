@@ -132,7 +132,6 @@ func TestProtectedPagesReceiveAccountTimezone(t *testing.T) {
 		serve func(http.ResponseWriter, *http.Request)
 	}{
 		{"audit", s.serveAudit},
-		{"tokens", s.serveTokens},
 		{"secret", s.serveSecrets},
 	} {
 		t.Run(page.name, func(t *testing.T) {

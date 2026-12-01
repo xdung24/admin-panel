@@ -295,7 +295,8 @@ func (s *server) lookupActiveAPITokenForRequest(r *http.Request, token string, t
 	hash := sha256.Sum256([]byte(token))
 	_, err := measureDBQueryNamed(r, "api_token_validation", func() (struct{}, error) {
 		return struct{}{}, s.db.QueryRow(
-			"SELECT id FROM api_tokens WHERE token_hash = ? AND revoked_at IS NULL AND expires_at >= ?",
+			"SELECT id FROM api_tokens WHERE application = ? AND token_hash = ? AND revoked_at IS NULL AND expires_at >= ?",
+			blogApplication,
 			hex.EncodeToString(hash[:]),
 			time.Now().Unix(),
 		).Scan(tokenID)
@@ -565,9 +566,11 @@ func (s *server) updateSettings(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) issueAPITokenCertificate(w http.ResponseWriter, r *http.Request) {
-	session, ok := s.sessionFromRequest(r)
-	if !ok {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+	if !s.blogEnabled {
+		s.serveNotFound(w, r)
+		return
+	}
+	if !s.requireAdmin(w, r) {
 		return
 	}
 	if !s.requestIsHTTPS(r) {
@@ -578,17 +581,6 @@ func (s *server) issueAPITokenCertificate(w http.ResponseWriter, r *http.Request
 	if err != nil || id < 1 {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid token id"})
 		return
-	}
-	if session.role != "admin" {
-		owned, err := s.operatorOwnsAPIToken(id, session.username)
-		if err != nil {
-			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not verify API token ownership"})
-			return
-		}
-		if !owned {
-			writeJSON(w, http.StatusNotFound, map[string]string{"error": "active API token not found"})
-			return
-		}
 	}
 	tx, err := s.db.Begin()
 	if err != nil {
@@ -607,8 +599,8 @@ func (s *server) issueAPITokenCertificate(w http.ResponseWriter, r *http.Request
 	}
 	var tokenExpiresAt int64
 	if err := tx.QueryRow(
-		"SELECT expires_at FROM api_tokens WHERE id = ? AND revoked_at IS NULL AND expires_at > ?",
-		id, time.Now().Unix(),
+		"SELECT expires_at FROM api_tokens WHERE id = ? AND application = ? AND revoked_at IS NULL AND expires_at > ?",
+		id, blogApplication, time.Now().Unix(),
 	).Scan(&tokenExpiresAt); err != nil {
 		if err == sql.ErrNoRows {
 			writeJSON(w, http.StatusNotFound, map[string]string{"error": "active API token not found"})

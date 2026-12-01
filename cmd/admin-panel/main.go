@@ -412,6 +412,12 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	if blogEnabled {
+		blogExtensionServer := &server{secretsDB: secretsDB}
+		if err := blogExtensionServer.enableBlogExtension(); err != nil {
+			log.Fatal(err)
+		}
+	}
 	operatorDBPath := config.OperatorDBPath
 	if operatorDBPath == "" {
 		operatorDBPath = defaultOperatorDatabasePath(config.DBPath)
@@ -511,8 +517,8 @@ func main() {
 	for _, path := range []string{"/blog", "/blog.html"} {
 		mux.HandleFunc("GET "+path, s.serveBlog)
 	}
-	for _, path := range []string{"/tokens", "/tokens.html"} {
-		mux.HandleFunc("GET "+path, s.serveTokens)
+	for _, path := range []string{"/blog/tokens", "/blog/tokens.html"} {
+		mux.HandleFunc("GET "+path, s.serveBlogTokens)
 	}
 	for _, path := range []string{"/security", "/security.html"} {
 		mux.HandleFunc("GET "+path, s.serveSecurity)
@@ -527,11 +533,6 @@ func main() {
 	}
 	for _, path := range []string{"/backup", "/backup.html"} {
 		mux.HandleFunc("GET "+path, s.serveBackup)
-	}
-	for _, path := range []string{"/token", "/token.html"} {
-		mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) {
-			http.Redirect(w, r, "/tokens.html", http.StatusMovedPermanently)
-		})
 	}
 	for _, path := range []string{"/audits", "/audits.html"} {
 		mux.HandleFunc("GET "+path, s.serveAudit)
@@ -572,10 +573,10 @@ func main() {
 	mux.HandleFunc("GET /v1/blog/posts/{slug}", s.getBlogPost)
 	mux.HandleFunc("PUT /v1/blog/posts/{slug}", s.putBlogPost)
 	mux.HandleFunc("DELETE /v1/blog/posts/{slug}", s.deleteBlogPost)
-	mux.HandleFunc("POST /v1/tokens", s.createAPIToken)
-	mux.HandleFunc("GET /v1/tokens", s.listAPITokens)
-	mux.HandleFunc("DELETE /v1/tokens/{id}", s.revokeAPIToken)
-	mux.HandleFunc("POST /v1/tokens/{id}/certificate", s.issueAPITokenCertificate)
+	mux.HandleFunc("POST /v1/blog/tokens", s.createAPIToken)
+	mux.HandleFunc("GET /v1/blog/tokens", s.listAPITokens)
+	mux.HandleFunc("DELETE /v1/blog/tokens/{id}", s.revokeAPIToken)
+	mux.HandleFunc("POST /v1/blog/tokens/{id}/certificate", s.issueAPITokenCertificate)
 	mux.HandleFunc("GET /v1/settings", s.getSettings)
 	mux.HandleFunc("PUT /v1/settings", s.updateSettings)
 	mux.HandleFunc("GET /v1/settings/blocked-login-ips", s.listBlockedLoginIPs)
@@ -594,7 +595,6 @@ func main() {
 	mux.HandleFunc("PATCH /v1/operators/lock", s.setOperatorLock)
 	mux.HandleFunc("DELETE /v1/operators/totp", s.removeOperatorTOTP)
 	mux.HandleFunc("PUT /v1/operators/mounts", s.updateOperatorSecretMounts)
-	mux.HandleFunc("PUT /v1/tokens/{id}/mounts", s.updateAPITokenSecretMounts)
 	mux.HandleFunc("GET /v1/account/totp", s.getAccountTOTP)
 	mux.HandleFunc("POST /v1/account/totp/setup", s.setupAccountTOTP)
 	mux.HandleFunc("POST /v1/account/totp/enable", s.enableAccountTOTP)
@@ -607,15 +607,10 @@ func main() {
 	mux.HandleFunc("GET /v1/audit/years", s.listAuditYears)
 	mux.HandleFunc("GET /v1/audit", s.listAuditEvents)
 
-	// API endpoints: require bearer/X-Vault-Token authentication.
+	// Application APIs require managed application tokens.
 	mux.HandleFunc("GET /api/health", s.health)
-	mux.HandleFunc("POST /api/v1/auth/ldap/login/{username}", s.loginLDAP)
-	mux.HandleFunc("PUT /api/v1/auth/ldap/login/{username}", s.loginLDAP)
-	mux.HandleFunc("GET /api/v1/{route...}", s.routeKVAPI)
-	mux.HandleFunc("PUT /api/v1/{route...}", s.routeKVAPI)
-	mux.HandleFunc("DELETE /api/v1/{route...}", s.routeKVAPI)
-	mux.HandleFunc("LIST /api/v1/{route...}", s.routeKVAPI)
-	mux.HandleFunc("POST /api/v1/{route...}", s.routeKVAPI)
+	mux.HandleFunc("GET /api/blog/v1/posts", s.listBlogAPI)
+	mux.HandleFunc("GET /api/blog/v1/posts/{slug}", s.getBlogAPI)
 
 	mux.HandleFunc("/", s.serveHome)
 
@@ -1061,6 +1056,11 @@ func (s *server) setup(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if req.EnableBlog {
+		if err := s.enableBlogExtension(); err != nil {
+			log.Printf("ERROR: could not enable blog extension: %v", err)
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not enable blog extension"})
+			return
+		}
 		if _, err := tx.Exec(
 			"INSERT INTO server_settings(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
 			blog.EnabledSetting,
@@ -1564,21 +1564,22 @@ func (s *server) logout(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) createAPIToken(w http.ResponseWriter, r *http.Request) {
-	session, authorized := s.sessionFromRequest(r)
-	if !authorized {
-		s.recordAuditEvent(r, "create_token", "failure", "anonymous", "web", "api-token", "unauthorized")
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+	if !s.blogEnabled {
+		s.serveNotFound(w, r)
 		return
 	}
+	if !s.requireAdmin(w, r) {
+		return
+	}
+	session, _ := s.sessionFromRequest(r)
 	if !s.requestIsHTTPS(r) {
 		writeJSON(w, http.StatusUpgradeRequired, map[string]string{"error": "HTTPS is required to create tokens and client credentials"})
 		return
 	}
 	var req struct {
-		Name          string   `json:"name"`
-		ExpiresInDays *int     `json:"expires_in_days"`
-		Mounts        []string `json:"mounts"`
-		Readonly      bool     `json:"readonly"`
+		Name          string `json:"name"`
+		ExpiresInDays *int   `json:"expires_in_days"`
+		Readonly      bool   `json:"readonly"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		s.recordAuditEvent(r, "create_token", "failure", s.auditRequestActor(r, "web"), "web", "api-token", "invalid_request")
@@ -1591,29 +1592,11 @@ func (s *server) createAPIToken(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "name is required and must be at most 128 characters"})
 		return
 	}
-	mounts, err := normalizeSecretMounts(req.Mounts)
-	if err != nil {
-		s.recordAuditEvent(r, "create_token", "failure", s.auditRequestActor(r, "web"), "web", "api-token", "invalid_secret_mounts")
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
-		return
-	}
+	mounts := []string{blogMount}
 	if err := s.requireActiveMounts(mounts); err != nil {
 		s.recordAuditEvent(r, "create_token", "failure", s.auditRequestActor(r, "web"), "web", "api-token", "mount_not_found")
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
-	}
-	if session.role != "admin" {
-		operatorAccess, accessOK := s.webSecretAccessForRequest(w, r)
-		if !accessOK {
-			return
-		}
-		for _, mount := range mounts {
-			if !operatorAccess.contains(mount) {
-				s.recordAuditEvent(r, "create_token", "failure", s.auditRequestActor(r, "web"), "web", "api-token", "scope_denied")
-				writeJSON(w, http.StatusForbidden, map[string]string{"error": "token mounts must be within your allowed mounts"})
-				return
-			}
-		}
 	}
 	encodedMounts, err := encodeSecretMounts(mounts)
 	if err != nil {
@@ -1660,7 +1643,7 @@ func (s *server) createAPIToken(w http.ResponseWriter, r *http.Request) {
 	}
 	enforceMTLS := mtlsSetting == "true"
 	var nameExists bool
-	if err := tx.QueryRow("SELECT EXISTS(SELECT 1 FROM api_tokens WHERE name = ?)", req.Name).Scan(&nameExists); err != nil {
+	if err := tx.QueryRow("SELECT EXISTS(SELECT 1 FROM api_tokens WHERE application = ? AND name = ?)", blogApplication, req.Name).Scan(&nameExists); err != nil {
 		s.recordAuditEvent(r, "create_token", "failure", s.auditRequestActor(r, "web"), "web", "api-token", "storage_error")
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not check API token name"})
 		return
@@ -1671,7 +1654,8 @@ func (s *server) createAPIToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	result, err := tx.Exec(
-		"INSERT INTO api_tokens(name, token_hash, created_at, expires_at, secret_mounts, created_by, readonly) VALUES (?, ?, ?, ?, ?, ?, ?)",
+		"INSERT INTO api_tokens(application, name, token_hash, created_at, expires_at, secret_mounts, created_by, readonly) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+		blogApplication,
 		req.Name,
 		hex.EncodeToString(tokenHash[:]),
 		createdAt.Unix(),
@@ -1712,13 +1696,14 @@ func (s *server) createAPIToken(w http.ResponseWriter, r *http.Request) {
 	}
 	s.recordAuditEvent(r, "create_token", "success", s.auditRequestActor(r, "web"), "web", "api-token:"+strconv.FormatInt(id, 10), "")
 	response := map[string]any{
-		"id":         id,
-		"name":       req.Name,
-		"token":      token,
-		"created_at": createdAt.UTC().Format(time.RFC3339),
-		"expires_at": expiresAt.UTC().Format(time.RFC3339),
-		"mounts":     mounts,
-		"readonly":   req.Readonly,
+		"id":          id,
+		"name":        req.Name,
+		"token":       token,
+		"created_at":  createdAt.UTC().Format(time.RFC3339),
+		"expires_at":  expiresAt.UTC().Format(time.RFC3339),
+		"mounts":      mounts,
+		"readonly":    req.Readonly,
+		"application": blogApplication,
 	}
 	if enforceMTLS {
 		response["client_certificate"] = issued.Certificate
@@ -1729,9 +1714,11 @@ func (s *server) createAPIToken(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) listAPITokens(w http.ResponseWriter, r *http.Request) {
-	session, ok := s.sessionFromRequest(r)
-	if !ok {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+	if !s.blogEnabled {
+		s.serveNotFound(w, r)
+		return
+	}
+	if !s.requireAdmin(w, r) {
 		return
 	}
 	query := `
@@ -1741,11 +1728,8 @@ func (s *server) listAPITokens(w http.ResponseWriter, r *http.Request) {
 		LEFT JOIN managed_client_certificates AS certificates
 		  ON certificates.token_id = tokens.id AND certificates.revoked_at IS NULL
 	`
-	args := []any{}
-	if session.role == "operator" {
-		query += " WHERE tokens.created_by = ?"
-		args = append(args, session.username)
-	}
+	query += " WHERE tokens.application = ?"
+	args := []any{blogApplication}
 	query += `
 		GROUP BY tokens.id, tokens.name, tokens.created_at, tokens.expires_at, tokens.revoked_at, tokens.secret_mounts, tokens.readonly
 		ORDER BY tokens.created_at DESC, tokens.id DESC`
@@ -1795,10 +1779,11 @@ func (s *server) listAPITokens(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) revokeAPIToken(w http.ResponseWriter, r *http.Request) {
-	session, ok := s.sessionFromRequest(r)
-	if !ok {
-		s.recordAuditEvent(r, "revoke_token", "failure", "anonymous", "web", "api-token", "unauthorized")
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+	if !s.blogEnabled {
+		s.serveNotFound(w, r)
+		return
+	}
+	if !s.requireAdmin(w, r) {
 		return
 	}
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
@@ -1808,17 +1793,6 @@ func (s *server) revokeAPIToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	resource := "api-token:" + strconv.FormatInt(id, 10)
-	if session.role != "admin" {
-		owned, err := s.operatorOwnsAPIToken(id, session.username)
-		if err != nil {
-			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not verify API token ownership"})
-			return
-		}
-		if !owned {
-			writeJSON(w, http.StatusNotFound, map[string]string{"error": "active API token not found"})
-			return
-		}
-	}
 	tx, err := s.db.Begin()
 	if err != nil {
 		s.recordAuditEvent(r, "revoke_token", "failure", s.auditRequestActor(r, "web"), "web", resource, "storage_error")
@@ -1827,7 +1801,7 @@ func (s *server) revokeAPIToken(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback()
 	now := time.Now().Unix()
-	result, err := tx.Exec("UPDATE api_tokens SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL", now, id)
+	result, err := tx.Exec("UPDATE api_tokens SET revoked_at = ? WHERE id = ? AND application = ? AND revoked_at IS NULL", now, id, blogApplication)
 	if err != nil {
 		s.recordAuditEvent(r, "revoke_token", "failure", s.auditRequestActor(r, "web"), "web", resource, "storage_error")
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not revoke API token"})
@@ -2142,6 +2116,10 @@ func (s *server) getSecret(w http.ResponseWriter, r *http.Request) {
 	if mount == "" {
 		mount = "kv"
 	}
+	if mount == blogMount {
+		s.serveNotFound(w, r)
+		return
+	}
 	if !validSecretMount(mount) || !validSecretPath(path) {
 		writeInvalidSecretPath(w)
 		return
@@ -2233,6 +2211,10 @@ func (s *server) putSecret(w http.ResponseWriter, r *http.Request) {
 	if mount == "" {
 		mount = "kv"
 	}
+	if mount == blogMount {
+		s.serveNotFound(w, r)
+		return
+	}
 	if !validSecretMount(mount) || !validSecretPath(path) {
 		writeInvalidSecretPath(w)
 		return
@@ -2310,6 +2292,10 @@ func (s *server) deleteSecret(w http.ResponseWriter, r *http.Request) {
 	if mount == "" {
 		mount = "kv"
 	}
+	if mount == blogMount {
+		s.serveNotFound(w, r)
+		return
+	}
 	if !validSecretMount(mount) || !validSecretPath(path) {
 		writeInvalidSecretPath(w)
 		return
@@ -2347,6 +2333,10 @@ func (s *server) listSecrets(w http.ResponseWriter, r *http.Request) {
 	mount := r.URL.Query().Get("mount")
 	if mount == "" {
 		mount = "kv"
+	}
+	if mount == blogMount {
+		s.serveNotFound(w, r)
+		return
 	}
 	if !validSecretMount(mount) {
 		writeInvalidSecretPath(w)
@@ -2425,6 +2415,10 @@ func (s *server) browseSecrets(w http.ResponseWriter, r *http.Request) {
 	mount := r.URL.Query().Get("mount")
 	if mount == "" {
 		mount = "kv"
+	}
+	if mount == blogMount {
+		s.serveNotFound(w, r)
+		return
 	}
 	if !validSecretMount(mount) {
 		writeInvalidSecretPath(w)
@@ -2911,8 +2905,27 @@ func (s *server) serveSecretBrowser(w http.ResponseWriter, r *http.Request) {
 	s.serveProtectedPage(w, r, "secrets.gohtml")
 }
 
-func (s *server) serveTokens(w http.ResponseWriter, r *http.Request) {
-	s.serveProtectedPage(w, r, "token.gohtml")
+func (s *server) serveBlogTokens(w http.ResponseWriter, r *http.Request) {
+	if !s.blogEnabled {
+		s.serveNotFound(w, r)
+		return
+	}
+	if !s.requireAdmin(w, r) {
+		return
+	}
+	enforceMTLS, err := s.mtlsSettings()
+	if err != nil {
+		http.Error(w, "could not read mTLS settings", http.StatusInternalServerError)
+		return
+	}
+	if err := s.blogHandler.RenderTokensPage(w, blog.PageOptions{
+		AppName:      s.appName,
+		HasOperators: s.operatorDB != nil,
+		HasBackup:    s.backupEnabled,
+		EnforceMTLS:  enforceMTLS,
+	}); err != nil {
+		http.Error(w, "internal server error", http.StatusInternalServerError)
+	}
 }
 
 func (s *server) serveAudit(w http.ResponseWriter, r *http.Request) {
@@ -3093,15 +3106,6 @@ func (s *server) serveProtectedPage(w http.ResponseWriter, r *http.Request, name
 		"HasBlog":            s.blogEnabled,
 		"AllowOperatorAudit": allowOperatorAudit,
 		"Timezone":           sessionTimezone(session),
-	}
-	if name == "token.gohtml" {
-		enforced, err := s.mtlsSettings()
-		if err != nil {
-			log.Printf("ERROR: could not read mTLS settings for token page: %v", err)
-			http.Error(w, "could not read mTLS settings", http.StatusInternalServerError)
-			return
-		}
-		data["EnforceMTLS"] = enforced
 	}
 	s.renderPage(w, name, http.StatusOK, data)
 }

@@ -118,8 +118,16 @@ func initializeDatabase(db *sql.DB) error {
 		);
 		CREATE INDEX IF NOT EXISTS idx_web_sessions_user ON web_sessions(username);
 		CREATE INDEX IF NOT EXISTS idx_web_sessions_expires_at ON web_sessions(expires_at);
+		CREATE TABLE IF NOT EXISTS applications (
+			id TEXT PRIMARY KEY,
+			display_name TEXT NOT NULL,
+			secret_mount TEXT NOT NULL UNIQUE
+		);
+		INSERT OR IGNORE INTO applications(id, display_name, secret_mount)
+			VALUES ('blog', 'Blog', 'blog');
 		CREATE TABLE IF NOT EXISTS api_tokens (
 			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			application TEXT NOT NULL DEFAULT 'blog' REFERENCES applications(id),
 			name TEXT NOT NULL,
 			token_hash TEXT NOT NULL UNIQUE,
 			created_at INTEGER NOT NULL,
@@ -346,6 +354,14 @@ func ensureSecretMountColumns(db *sql.DB) error {
 		if _, err := db.Exec("ALTER TABLE api_tokens ADD COLUMN readonly INTEGER NOT NULL DEFAULT 0 CHECK (readonly IN (0, 1))"); err != nil {
 			return err
 		}
+	}
+	if !tokenColumns["application"] {
+		if _, err := db.Exec("ALTER TABLE api_tokens ADD COLUMN application TEXT NOT NULL DEFAULT 'blog'"); err != nil {
+			return err
+		}
+	}
+	if _, err := db.Exec("CREATE INDEX IF NOT EXISTS idx_api_tokens_application ON api_tokens(application)"); err != nil {
+		return err
 	}
 	return nil
 }

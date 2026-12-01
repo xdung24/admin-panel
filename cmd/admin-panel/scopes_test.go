@@ -157,11 +157,15 @@ func TestReadonlyAPITokenCannotMutateSecrets(t *testing.T) {
 
 func TestCreateAPITokenReadonlyOption(t *testing.T) {
 	s := newOperatorTestServer(t)
+	s.blogEnabled = true
+	if err := s.enableBlogExtension(); err != nil {
+		t.Fatal(err)
+	}
 
 	readonlyRequest := operatorRequestWithSession(
 		http.MethodPost,
-		"/v1/tokens",
-		`{"name":"readonly-agent","mounts":["kv"],"readonly":true}`,
+		"/v1/blog/tokens",
+		`{"name":"readonly-agent","readonly":true}`,
 		"admin-session",
 		true,
 	)
@@ -176,8 +180,8 @@ func TestCreateAPITokenReadonlyOption(t *testing.T) {
 
 	defaultRequest := operatorRequestWithSession(
 		http.MethodPost,
-		"/v1/tokens",
-		`{"name":"readwrite-agent","mounts":["kv"]}`,
+		"/v1/blog/tokens",
+		`{"name":"readwrite-agent"}`,
 		"admin-session",
 		true,
 	)
@@ -192,7 +196,7 @@ func TestCreateAPITokenReadonlyOption(t *testing.T) {
 
 	listResponse := httptest.NewRecorder()
 	s.listAPITokens(listResponse, operatorRequestWithSession(
-		http.MethodGet, "/v1/tokens", "", "admin-session", true,
+		http.MethodGet, "/v1/blog/tokens", "", "admin-session", true,
 	))
 	if listResponse.Code != http.StatusOK {
 		t.Fatalf("token list = %d, body %s", listResponse.Code, listResponse.Body.String())
@@ -253,6 +257,7 @@ func TestAuditTokenNamesResolveIDsAndFingerprintsByOwner(t *testing.T) {
 
 func TestOperatorAndCreatedTokensAreLimitedByExactMountGrants(t *testing.T) {
 	s := newOperatorTestServer(t)
+	s.blogEnabled = true
 	addActiveMount(t, s, "other")
 	ciphertext := testSecretCiphertext(t, s)
 	encoded, err := encodeSecretMounts([]string{"kv"})
@@ -277,10 +282,9 @@ func TestOperatorAndCreatedTokensAreLimitedByExactMountGrants(t *testing.T) {
 
 	tokenList := httptest.NewRecorder()
 	s.listAPITokens(tokenList, operatorRequestWithSession(
-		http.MethodGet, "/v1/tokens", "", "scoped-operator-session", true,
+		http.MethodGet, "/v1/blog/tokens", "", "scoped-operator-session", true,
 	))
-	if tokenList.Code != http.StatusOK || !strings.Contains(tokenList.Body.String(), "operator-token") ||
-		strings.Contains(tokenList.Body.String(), "admin-token") {
+	if tokenList.Code != http.StatusForbidden {
 		t.Fatalf("operator token list = %d, body %s", tokenList.Code, tokenList.Body.String())
 	}
 
@@ -288,31 +292,22 @@ func TestOperatorAndCreatedTokensAreLimitedByExactMountGrants(t *testing.T) {
 	if err := s.db.QueryRow("SELECT id FROM api_tokens WHERE name = 'admin-token'").Scan(&adminTokenID); err != nil {
 		t.Fatal(err)
 	}
-	updateRequest := operatorRequestWithSession(
-		http.MethodPut, "/v1/tokens/"+adminTokenID+"/mounts", `{"mounts":["kv"]}`, "scoped-operator-session", true,
-	)
-	updateRequest.SetPathValue("id", adminTokenID)
-	response := httptest.NewRecorder()
-	s.updateAPITokenSecretMounts(response, updateRequest)
-	if response.Code != http.StatusNotFound {
-		t.Fatalf("operator updated another user's token = %d, body %s", response.Code, response.Body.String())
-	}
 	revokeRequest := operatorRequestWithSession(
-		http.MethodDelete, "/v1/tokens/"+adminTokenID, "", "scoped-operator-session", true,
+		http.MethodDelete, "/v1/blog/tokens/"+adminTokenID, "", "scoped-operator-session", true,
 	)
 	revokeRequest.SetPathValue("id", adminTokenID)
-	response = httptest.NewRecorder()
+	response := httptest.NewRecorder()
 	s.revokeAPIToken(response, revokeRequest)
-	if response.Code != http.StatusNotFound {
+	if response.Code != http.StatusForbidden {
 		t.Fatalf("operator revoked another user's token = %d, body %s", response.Code, response.Body.String())
 	}
 	certificateRequest := operatorRequestWithSession(
-		http.MethodPost, "/v1/tokens/"+adminTokenID+"/certificate", "", "scoped-operator-session", true,
+		http.MethodPost, "/v1/blog/tokens/"+adminTokenID+"/certificate", "", "scoped-operator-session", true,
 	)
 	certificateRequest.SetPathValue("id", adminTokenID)
 	response = httptest.NewRecorder()
 	s.issueAPITokenCertificate(response, certificateRequest)
-	if response.Code != http.StatusNotFound {
+	if response.Code != http.StatusForbidden {
 		t.Fatalf("operator issued a certificate for another user's token = %d, body %s", response.Code, response.Body.String())
 	}
 
