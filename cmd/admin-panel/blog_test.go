@@ -62,6 +62,25 @@ func TestBlogRequestOriginTrustsOnlyConfiguredProxy(t *testing.T) {
 	}
 }
 
+func TestParsePublicBlogPath(t *testing.T) {
+	for _, test := range []struct {
+		path string
+		ok   bool
+	}{
+		{"/notes/2024/01/02/release", true},
+		{"/notes/2024/1/2/release", false},
+		{"/notes/2024/02/30/release", false},
+		{"/notes/2024/01/02/Bad_Slug", false},
+		{"/v1/secrets", false},
+		{"/v1/secrets//day/slug", false},
+	} {
+		_, _, _, _, _, ok := parsePublicBlogPath(test.path)
+		if ok != test.ok {
+			t.Errorf("parsePublicBlogPath(%q) ok = %t, want %t", test.path, ok, test.ok)
+		}
+	}
+}
+
 func TestBlogExtensionMovesLegacyPostsIntoBlogMount(t *testing.T) {
 	db, err := sql.Open("sqlite3", filepath.Join(t.TempDir(), "secrets.db"))
 	if err != nil {

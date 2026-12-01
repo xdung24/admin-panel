@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	stdmail "net/mail"
+	"strconv"
 	"strings"
 	"time"
 
@@ -295,6 +296,24 @@ func (s *server) servePublicBlogPost(w http.ResponseWriter, r *http.Request) {
 	}); err != nil {
 		s.handleBlogRenderError(w, r, err)
 	}
+}
+
+func parsePublicBlogPath(path string) (postType, year, month, day, slug string, ok bool) {
+	parts := strings.Split(strings.TrimPrefix(path, "/"), "/")
+	if len(parts) != 5 || !blog.ValidSlug(parts[0]) || !blog.ValidSlug(parts[4]) {
+		return "", "", "", "", "", false
+	}
+	yearNumber, yearErr := strconv.Atoi(parts[1])
+	monthNumber, monthErr := strconv.Atoi(parts[2])
+	dayNumber, dayErr := strconv.Atoi(parts[3])
+	if yearErr != nil || monthErr != nil || dayErr != nil {
+		return "", "", "", "", "", false
+	}
+	parsed, err := time.Parse("2006/01/02", fmt.Sprintf("%04d/%02d/%02d", yearNumber, monthNumber, dayNumber))
+	if err != nil || parsed.Format("2006/01/02") != strings.Join(parts[1:4], "/") {
+		return "", "", "", "", "", false
+	}
+	return parts[0], parts[1], parts[2], parts[3], parts[4], true
 }
 
 func (s *server) handleBlogRenderError(w http.ResponseWriter, r *http.Request, err error) {

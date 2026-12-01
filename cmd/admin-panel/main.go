@@ -632,7 +632,6 @@ func main() {
 	mux.HandleFunc("GET /blog/tag/{tag}", s.serveBlogSite)
 	mux.HandleFunc("GET /blog/feed.xml", s.blogPublicFeed)
 	mux.HandleFunc("GET /blog/sitemap.xml", s.blogPublicSitemap)
-	mux.HandleFunc("GET /{postType}/{year}/{month}/{day}/{slug}", s.servePublicBlogPost)
 
 	mux.HandleFunc("/", s.serveHome)
 
@@ -2868,6 +2867,17 @@ func parseAuditDate(value string) (time.Time, bool) {
 
 func (s *server) serveHome(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path != "/" {
+		if r.Method == http.MethodGet {
+			if postType, year, month, day, slug, ok := parsePublicBlogPath(r.URL.Path); ok {
+				r.SetPathValue("postType", postType)
+				r.SetPathValue("year", year)
+				r.SetPathValue("month", month)
+				r.SetPathValue("day", day)
+				r.SetPathValue("slug", slug)
+				s.servePublicBlogPost(w, r)
+				return
+			}
+		}
 		s.serveNotFound(w, r)
 		return
 	}
