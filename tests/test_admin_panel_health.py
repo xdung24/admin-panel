@@ -29,7 +29,7 @@ def main() -> None:
         server.process = None
         status, _ = server.client.request("GET", server.https_url + "/health", timeout=1)
         require(status == 0, "HTTPS listener remained available after shutdown")
-        require("Vault server shut down" in (server.path / "server.log").read_text(), "shutdown log")
+        require("Server is shutting down" in (server.path / "server.log").read_text(), "shutdown log")
 
         with open(server.path / "reopen.log", "wb") as log:
             env = os.environ | {
@@ -55,7 +55,7 @@ def main() -> None:
             try:
                 for _ in range(50):
                     text = (server.path / "reopen.log").read_text()
-                    if "Vault server serving HTTPS" in text:
+                    if "Server is serving HTTPS" in text:
                         break
                     require(process.poll() is None, text)
                     time.sleep(0.2)

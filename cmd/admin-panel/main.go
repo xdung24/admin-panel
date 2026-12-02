@@ -695,10 +695,10 @@ func main() {
 	if setupKey != "" {
 		fmt.Printf("Vault setup key: %s\n", setupKey)
 	}
-	log.Printf("Vault server listening on %s (app DB: %s; secrets DB: %s; audit: %s)", config.Addr, config.DBPath, config.SecretsDBPath, config.AuditDBPath)
-	log.Printf("Vault server serving HTTPS on %s", config.Addr)
+	log.Printf("Server is listening on %s (app DB: %s; secrets DB: %s; audit: %s)", config.Addr, config.DBPath, config.SecretsDBPath, config.AuditDBPath)
+	log.Printf("Server is serving HTTPS on %s", config.Addr)
 	if httpListener != nil {
-		log.Printf("Vault server serving HTTP on %s", config.HTTPAddr)
+		log.Printf("Server is serving HTTP on %s", config.HTTPAddr)
 	}
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
@@ -726,7 +726,7 @@ func main() {
 		if httpListener != nil {
 			<-errs
 		}
-		log.Printf("Vault server shut down")
+		log.Printf("Server is shutting down")
 	case err := <-errs:
 		servers := []*http.Server{httpsServer}
 		if httpListener != nil {
@@ -739,7 +739,7 @@ func main() {
 			log.Printf("Server cleanup failed: %v", shutdownErr)
 		}
 		if err != nil && !errors.Is(err, http.ErrServerClosed) {
-			log.Printf("Vault server stopped unexpectedly: %v", err)
+			log.Printf("Server stopped unexpectedly: %v", err)
 		}
 	}
 }

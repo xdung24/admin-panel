@@ -15,7 +15,7 @@ TESTS = [
 def main() -> None:
     for test in TESTS:
         subprocess.run(["python3", str(TEST_DIR / test)], check=True)
-    print("All Vault server integration tests passed.")
+    print("All Server integration tests passed.")
 
 
 if __name__ == "__main__":

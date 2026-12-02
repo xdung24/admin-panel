@@ -1,8 +1,8 @@
 # Tests
 
-## Vault server tests
+## Servertests
 
-Run the complete Vault server integration suite from the repository root:
+Run the complete Serverintegration suite from the repository root:
 
 ```bash
 python3 ./test_admin_panel.py
