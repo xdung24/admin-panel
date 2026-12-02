@@ -14,18 +14,18 @@ def main() -> None:
     )
     parser.add_argument(
         "--url",
-        default=os.environ.get("VAULT_URL", "https://127.0.0.1:9200/api"),
-        help="admin-panel URL or API URL (default: VAULT_URL or https://127.0.0.1:9200/api)",
+        default=os.environ.get("URL", "https://127.0.0.1:9200/api"),
+        help="admin-panel URL or API URL (default: URL or https://127.0.0.1:9200/api)",
     )
     parser.add_argument(
         "--token",
-        default=os.environ.get("VAULT_TOKEN", ""),
-        help="managed API token (default: VAULT_TOKEN)",
+        default=os.environ.get("TOKEN", ""),
+        help="managed API token (default: TOKEN)",
     )
     parser.add_argument(
         "--mount",
-        default=os.environ.get("VAULT_SECRET_NAME", "kv"),
-        help="Vault API mount; not part of secret paths (default: VAULT_SECRET_NAME or kv)",
+        default=os.environ.get("SECRET_NAME", "kv"),
+        help="Vault API mount; not part of secret paths (default: SECRET_NAME or kv)",
     )
     parser.add_argument(
         "--input-dir",
@@ -54,7 +54,7 @@ def main() -> None:
     input_dir = args.input_dir.expanduser().resolve()
     binary = args.binary.expanduser().resolve()
     if not args.token:
-        parser.error("a managed API token is required via --token or VAULT_TOKEN")
+        parser.error("a managed API token is required via --token or TOKEN")
     if not args.mount or "/" in args.mount:
         parser.error("mount must be a non-empty path segment")
     if not input_dir.is_dir():
@@ -76,7 +76,7 @@ def main() -> None:
         parser.error(f"no JSON secret files found in {input_dir}")
 
     child_env = os.environ.copy()
-    child_env["VAULT_TOKEN"] = args.token
+    child_env["TOKEN"] = args.token
     for file_path in files:
         secret_path = file_path.relative_to(input_dir).with_suffix("").as_posix()
         command = [

@@ -43,7 +43,7 @@ key in its CA root directory protected.
 
 The startup scripts use `scripts/data/vault.db` and `scripts/data/vault-secrets.db`,
 with backups under `scripts/backup/`, and explicitly enable local HTTP on port
-9201 alongside HTTPS on port 9200. Set `VAULT_SERVER_DB_PASSWORD` to override the
+9201 alongside HTTPS on port 9200. Set `SERVER_DB_PASSWORD` to override the
 development-only default password `local-development-password`. A setup key is
 generated only until the first account is created.
 
@@ -55,7 +55,7 @@ app extensions, and continue to the login page. Skipping domain configuration
 keeps the current domain and certificate settings. When Operators is selected,
 setup initializes its encrypted operator database at the default
 `*-operators.db` path beside the main database; an explicitly configured
-`--operator-db` or `VAULT_SERVER_OPERATOR_DB` database remains in use. The
+`--operator-db` or `SERVER_OPERATOR_DB` database remains in use. The
 setup-selected default database is reopened on restart; its database and key
 file must both remain present. Existing setup-created default databases are
 also recovered after upgrading.
@@ -67,7 +67,7 @@ when its extension was not selected.
 The initial account has the **Admin** role. The default installation is
 administrator-only: operator routes and accounts are disabled unless Operators
 is enabled during setup or an operator database is configured with `--operator-db` or
-`VAULT_SERVER_OPERATOR_DB`. The configured database is encrypted and uses its
+`SERVER_OPERATOR_DB`. The configured database is encrypted and uses its
 own protected key file. Admins can then create, lock, unlock, reset two-factor
 authentication for, and remove Operator accounts from `/operators.html`.
 Locking an Operator blocks login and revokes their active web sessions.
@@ -135,12 +135,12 @@ managed API list/detail responses.
 Optional SMTP configuration enables a delivery test from the Blog editor:
 
 ```dotenv
-VAULT_SERVER_BLOG_SMTP_HOST=127.0.0.1
-VAULT_SERVER_BLOG_SMTP_PORT=1025
-VAULT_SERVER_BLOG_SMTP_FROM=blog@example.test
+SERVER_BLOG_SMTP_HOST=127.0.0.1
+SERVER_BLOG_SMTP_PORT=1025
+SERVER_BLOG_SMTP_FROM=blog@example.test
 # Optional for relays requiring authentication:
-# VAULT_SERVER_BLOG_SMTP_USER=
-# VAULT_SERVER_BLOG_SMTP_PASSWORD=
+# SERVER_BLOG_SMTP_USER=
+# SERVER_BLOG_SMTP_PASSWORD=
 ```
 
 The host and sender must be configured together. Port `465` uses implicit TLS;
@@ -221,25 +221,25 @@ By default, the server loads `.env` from the current working directory. Existing
 
 ```dotenv
 ADMIN_PANEL_APP_NAME=Company Admin
-VAULT_SERVER_DB_PASSWORD=use-a-long-random-password
-VAULT_SERVER_HTTPS_ADDR=127.0.0.1:9200
-VAULT_SERVER_HTTP_ADDR=
-VAULT_SERVER_DB=/var/lib/vault/vault.db
-VAULT_SERVER_SECRETS_DB=/var/lib/vault/vault-secrets.db
-VAULT_SERVER_AUDIT_DB=/var/lib/vault/audit/audit.db
+SERVER_DB_PASSWORD=use-a-long-random-password
+SERVER_HTTPS_ADDR=127.0.0.1:9200
+SERVER_HTTP_ADDR=
+SERVER_DB=/var/lib/vault/vault.db
+SERVER_SECRETS_DB=/var/lib/vault/vault-secrets.db
+SERVER_AUDIT_DB=/var/lib/vault/audit/audit.db
 # Optional: enables Operator accounts in a separate encrypted database.
 # This path can also be named team.db if it will hold future team data.
-# VAULT_SERVER_OPERATOR_DB=/var/lib/vault/operator.db
-VAULT_SERVER_DATA_DIR=/var/lib/vault
-VAULT_SERVER_BACKUP_DIR=/backup
-VAULT_SERVER_TLS_CERT=/etc/vault/tls/server.crt
-VAULT_SERVER_TLS_KEY=/etc/vault/tls/server.key
-VAULT_SERVER_TRUSTED_PROXIES=10.0.0.0/8
+# SERVER_OPERATOR_DB=/var/lib/vault/operator.db
+SERVER_DATA_DIR=/var/lib/vault
+SERVER_BACKUP_DIR=/backup
+SERVER_TLS_CERT=/etc/vault/tls/server.crt
+SERVER_TLS_KEY=/etc/vault/tls/server.key
+SERVER_TRUSTED_PROXIES=10.0.0.0/8
 ```
 
 `ADMIN_PANEL_APP_NAME` changes the page titles, brand headings, maintenance
 message, and authenticator issuer. `--app-name` overrides the environment.
-`VAULT_SERVER_APP_NAME` remains supported as a compatibility alias. The name
+`SERVER_APP_NAME` remains supported as a compatibility alias. The name
 must contain 1-80 visible characters and no control characters.
 
 Start it with:
@@ -248,7 +248,7 @@ Start it with:
 ./bin/admin-panel
 ```
 
-Use another file with `--env-file` or `VAULT_SERVER_ENV_FILE`:
+Use another file with `--env-file` or `SERVER_ENV_FILE`:
 
 ```bash
 ./bin/admin-panel --env-file /etc/vault/server.env
@@ -265,7 +265,7 @@ backups.
 Security events are stored in encrypted annual SQLite databases under
 `<data-dir>/audit/` by default. Each year's database has its own random key,
 wrapped with the configured database password and stored beside it with mode
-`0600`. The `--audit-db` or `VAULT_SERVER_AUDIT_DB` value overrides the base
+`0600`. The `--audit-db` or `SERVER_AUDIT_DB` value overrides the base
 path; for `audit.db`, yearly files are named `audit-YYYY.db`. The current UTC
 year's database accepts writes. Previous years are checkpointed and made
 read-only, and the audit page searches one selected year at a time. On first
@@ -287,7 +287,7 @@ events are unaffected. `request_duration` is the
 request's elapsed handling time. Detailed database metrics are disabled by
 default to keep access logs concise and avoid collecting per-request DB
 metrics. Enable them with `--log-api-db-metrics` or
-`VAULT_SERVER_LOG_API_DB_METRICS=true`.
+`SERVER_LOG_API_DB_METRICS=true`.
 File log copies are queued and batched in the background (up to 64 KiB or
 10 ms per batch); stdout logging remains immediate. The bounded queue applies
 backpressure rather than dropping log entries, and disabling file logging or
@@ -318,7 +318,7 @@ random 3-5 second delay before credential verification for attempts admitted
 by their shared limit of five per ten minutes, applied to both the client IP
 and account. By default,
 forwarding headers are ignored. If the server is behind a reverse proxy,
-configure `--trusted-proxies` or `VAULT_SERVER_TRUSTED_PROXIES` with the exact
+configure `--trusted-proxies` or `SERVER_TRUSTED_PROXIES` with the exact
 proxy IPs or CIDRs; only those peers may supply `X-Forwarded-For` or
 `X-Forwarded-Proto`. The proxy should preserve the external `Host`.
 
@@ -348,7 +348,7 @@ configured data directory, then reopens the databases. Archives are gzip tar
 files with SHA-256 manifests, mode `0600`, and are stored in the configured
 backup directory. Files older than 30 days are removed after a successful
 backup. Data and backup directories can be set with `--data-dir` /
-`VAULT_SERVER_DATA_DIR` and `--backup-dir` / `VAULT_SERVER_BACKUP_DIR`. If the
+`SERVER_DATA_DIR` and `--backup-dir` / `SERVER_BACKUP_DIR`. If the
 backup directory is omitted, it defaults to a sibling of the data directory
 (for example, `/backup` when the data directory is `/data`).
 Files stored outside the data directory must be backed up separately.
@@ -471,7 +471,7 @@ delivered over HTTPS and is not available for later download. Then run:
 
 ```bash
 curl --fail \
-  -H "X-Vault-Token: $VAULT_API_TOKEN" \
+  -H "X-Vault-Token: $API_TOKEN" \
   --cacert /path/to/admin-panel-ca.pem \
   --cert ./admin-client-cert.pem \
   --key ./admin-client-key.pem \
@@ -490,7 +490,7 @@ certificate authenticates the Blog application to the Blog API; do not use
 The managed client CA and its encrypted signing key are stored in the encrypted
 Vault database and are preserved by the normal server database backup.
 
-The separate `VAULT_SERVER_MTLS_CA_CERT` startup option retains its existing
+The separate `SERVER_MTLS_CA_CERT` startup option retains its existing
 behavior: it requires certificates for every HTTPS connection, including web
 pages and health checks.
 
@@ -505,7 +505,7 @@ the certificates that may authenticate Vault clients:
   --tls-key /etc/vault/tls/server.key
 ```
 
-The environment variable is `VAULT_SERVER_MTLS_CA_CERT`. When configured, the HTTPS listener requires every client to present a certificate signed by this CA. TLS 1.2 or newer is enforced.
+The environment variable is `SERVER_MTLS_CA_CERT`. When configured, the HTTPS listener requires every client to present a certificate signed by this CA. TLS 1.2 or newer is enforced.
 
 ## Database key password
 
@@ -513,16 +513,16 @@ The server requires a password to decrypt the database key file:
 
 ```bash
 ./bin/admin-panel \
-  --db-password "$VAULT_DB_PASSWORD" \
+  --db-password "$DB_PASSWORD" \
   --db /secure/location/vault.db \
   --tls-cert /secure/location/server.crt \
   --tls-key /secure/location/server.key
 ```
 
-The equivalent environment variable is `VAULT_SERVER_DB_PASSWORD`. The environment variable is preferred for automation and avoids exposing the password in process listings:
+The equivalent environment variable is `SERVER_DB_PASSWORD`. The environment variable is preferred for automation and avoids exposing the password in process listings:
 
 ```bash
-export VAULT_SERVER_DB_PASSWORD='use-a-long-random-password'
+export SERVER_DB_PASSWORD='use-a-long-random-password'
 ./bin/admin-panel --db /secure/location/vault.db --tls-cert server.crt --tls-key server.key
 ```
 
@@ -534,7 +534,7 @@ The server starts only HTTPS by default. TLS certificate and key flags are optio
 
 The setup page offers self-signed certificates or ACME/Let's Encrypt. ACME is available when the HTTP listener is enabled and requires public DNS for each name plus public HTTP access on port 80. ACME issues a certificate for the main domain during setup and for each alias on its first HTTPS connection; certificates and private-key cache files are stored under `<data-dir>/cert/acme-cache` with directory mode `0700` and file mode `0600`. Existing cache files are migrated from beside the database on upgrade. The server persists the domain list and selected certificate mode in the encrypted database.
 
-HTTP is opt-in: set `--http-addr` or `VAULT_SERVER_HTTP_ADDR` explicitly; starting HTTP prints an insecure-awareness warning:
+HTTP is opt-in: set `--http-addr` or `SERVER_HTTP_ADDR` explicitly; starting HTTP prints an insecure-awareness warning:
 
 ```bash
 ./bin/admin-panel \
@@ -548,12 +548,12 @@ HTTP is opt-in: set `--http-addr` or `VAULT_SERVER_HTTP_ADDR` explicitly; starti
 Environment variables are also supported:
 
 ```bash
-export VAULT_SERVER_HTTPS_ADDR=127.0.0.1:9200
-export VAULT_SERVER_HTTP_ADDR=127.0.0.1:9201
-export VAULT_SERVER_DB=/secure/location/vault.db
-export VAULT_SERVER_TLS_CERT=/secure/location/server.crt
-export VAULT_SERVER_TLS_KEY=/secure/location/server.key
-export VAULT_SERVER_ALLOW_PLAINTEXT_DB=false
+export SERVER_HTTPS_ADDR=127.0.0.1:9200
+export SERVER_HTTP_ADDR=127.0.0.1:9201
+export SERVER_DB=/secure/location/vault.db
+export SERVER_TLS_CERT=/secure/location/server.crt
+export SERVER_TLS_KEY=/secure/location/server.key
+export SERVER_ALLOW_PLAINTEXT_DB=false
 ./bin/admin-panel
 ```
 
@@ -563,7 +563,7 @@ Existing plaintext SQLite databases are refused by default. To open one anyway, 
 ./bin/admin-panel --allow-plaintext-db --db /secure/location/vault.db ...
 ```
 
-The plaintext opt-in can also be set with `VAULT_SERVER_ALLOW_PLAINTEXT_DB=true`. It does not encrypt or migrate the database.
+The plaintext opt-in can also be set with `SERVER_ALLOW_PLAINTEXT_DB=true`. It does not encrypt or migrate the database.
 
 ## Production deployment
 
@@ -655,8 +655,8 @@ python3 ./generate_dummy_secrets.py \
   --prefix teams/platform
 
 scripts\build.cmd
-VAULT_URL=https://vault.example:9200/api \
-VAULT_TOKEN="$VAULT_API_TOKEN" \
+URL=https://vault.example:9200/api \
+TOKEN="$API_TOKEN" \
 python3 ./restore_dummy_secrets.py
 ```
 

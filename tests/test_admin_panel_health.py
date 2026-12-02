@@ -33,7 +33,7 @@ def main() -> None:
 
         with open(server.path / "reopen.log", "wb") as log:
             env = os.environ | {
-                "VAULT_SERVER_DB_PASSWORD": server.password,
+                "SERVER_DB_PASSWORD": server.password,
             }
             process = subprocess.Popen(
                 [

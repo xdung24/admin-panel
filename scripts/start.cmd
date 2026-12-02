@@ -10,8 +10,8 @@ if not exist "%DATA_DIR%" mkdir "%DATA_DIR%" || exit /b 1
 if not exist "%BACKUP_DIR%" mkdir "%BACKUP_DIR%" || exit /b 1
 if not exist "%CERT_DIR%" mkdir "%CERT_DIR%" || exit /b 1
 
-set "VAULT_SERVER_DB=%DATA_DIR%\vault.db"
-set "VAULT_SERVER_SECRETS_DB=%DATA_DIR%\vault-secrets.db"
+set "SERVER_DB=%DATA_DIR%\vault.db"
+set "SERVER_SECRETS_DB=%DATA_DIR%\vault-secrets.db"
 set "TLS_CERT=%CERT_DIR%\localhost.pem"
 set "TLS_KEY=%CERT_DIR%\localhost-key.pem"
 set "LEGACY_TLS_CERT=%DATA_DIR%\localhost.pem"
@@ -77,13 +77,13 @@ if errorlevel 1 echo WARNING: could not restrict TLS certificate permissions. 1>
 icacls "%TLS_KEY%" /inheritance:r /grant:r "%USERNAME%:F" >nul
 if errorlevel 1 echo WARNING: could not restrict TLS private key permissions. 1>&2
 
-if not defined VAULT_SERVER_DB_PASSWORD set "VAULT_SERVER_DB_PASSWORD=local-development-password"
+if not defined SERVER_DB_PASSWORD set "SERVER_DB_PASSWORD=local-development-password"
 
-echo Using admin server DB at %VAULT_SERVER_DB%
-echo Using admin server secrets DB at %VAULT_SERVER_SECRETS_DB%
+echo Using admin server DB at %SERVER_DB%
+echo Using admin server secrets DB at %SERVER_SECRETS_DB%
 echo Using admin server backups at %BACKUP_DIR%
 echo Using TLS certificate at %TLS_CERT%
 
-"%ROOT_DIR%\bin\admin-panel.exe" --db "%VAULT_SERVER_DB%" --secrets-db "%VAULT_SERVER_SECRETS_DB%" --backup-dir "%BACKUP_DIR%" --http-addr "127.0.0.1:9201" --https-addr "127.0.0.1:9200" --tls-cert "%TLS_CERT%" --tls-key "%TLS_KEY%"
+"%ROOT_DIR%\bin\admin-panel.exe" --db "%SERVER_DB%" --secrets-db "%SERVER_SECRETS_DB%" --backup-dir "%BACKUP_DIR%" --http-addr "127.0.0.1:9201" --https-addr "127.0.0.1:9200" --tls-cert "%TLS_CERT%" --tls-key "%TLS_KEY%"
 set "EXIT_CODE=%ERRORLEVEL%"
 endlocal & exit /b %EXIT_CODE%

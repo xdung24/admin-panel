@@ -69,7 +69,7 @@ func openDatabaseWithOptions(path string, key []byte, allowPlaintext bool) (*sql
 	dsn := path + "?_crypto_key=" + hex.EncodeToString(key) + "&_journal_mode=WAL&_busy_timeout=5000&_foreign_keys=1"
 	if legacyDatabase {
 		if !allowPlaintext {
-			return nil, true, fmt.Errorf("existing database %s is plaintext SQLite; use --allow-plaintext-db or VAULT_SERVER_ALLOW_PLAINTEXT_DB=true only after acknowledging it is insecure", path)
+			return nil, true, fmt.Errorf("existing database %s is plaintext SQLite; use --allow-plaintext-db or SERVER_ALLOW_PLAINTEXT_DB=true only after acknowledging it is insecure", path)
 		}
 		dsn = path + "?_journal_mode=WAL&_busy_timeout=5000&_foreign_keys=1"
 		log.Printf("WARNING: plaintext SQLite database %s is allowed and remains unencrypted", path)

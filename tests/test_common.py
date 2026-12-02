@@ -185,14 +185,14 @@ class ServerTest:
             self.log_file.close()
         self.log_file = open(self.path / "server.log", "wb")
         env = os.environ | {
-            "VAULT_SERVER_HTTPS_ADDR": f"127.0.0.1:{self.port}",
-            "VAULT_SERVER_HTTP_ADDR": f"127.0.0.1:{self.http_port}",
-            "VAULT_SERVER_DB": str(self.path / "vault.db"),
-            "VAULT_SERVER_SECRETS_DB": str(self.path / "vault-secrets.db"),
-            "VAULT_SERVER_BACKUP_DIR": str(self.path / "backup"),
-            "VAULT_SERVER_DB_PASSWORD": self.password,
-            "VAULT_SERVER_SETUP_KEY": self.setup_key,
-            "VAULT_SERVER_OPERATOR_DB": (
+            "SERVER_HTTPS_ADDR": f"127.0.0.1:{self.port}",
+            "SERVER_HTTP_ADDR": f"127.0.0.1:{self.http_port}",
+            "SERVER_DB": str(self.path / "vault.db"),
+            "SERVER_SECRETS_DB": str(self.path / "vault-secrets.db"),
+            "SERVER_BACKUP_DIR": str(self.path / "backup"),
+            "SERVER_DB_PASSWORD": self.password,
+            "SERVER_SETUP_KEY": self.setup_key,
+            "SERVER_OPERATOR_DB": (
                 str(self.path / "operator.db") if self.operator_db else ""
             ),
         }

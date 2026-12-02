@@ -15,7 +15,7 @@ the scripts also work when invoked from another directory.
 
 Both startup scripts explicitly enable HTTPS at `https://localhost:9200` and
 local HTTP at `http://localhost:9201`, with backups under `scripts/backup/`.
-They use `VAULT_SERVER_DB_PASSWORD` when set, otherwise the development-only
+They use `SERVER_DB_PASSWORD` when set, otherwise the development-only
 password `local-development-password`. Do not use this default in production.
 Linux startup restricts the certificate directory to `0700` and the certificate
 and private key to `0600`; permission failures stop startup.

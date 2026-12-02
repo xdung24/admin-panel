@@ -878,19 +878,19 @@ func TestLegacy32ByteKeyIsRejected(t *testing.T) {
 
 func TestLoadDotEnvPreservesExistingEnvironment(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "server.env")
-	contents := "VAULT_SERVER_DB_PASSWORD=from-file\nVAULT_SERVER_HTTPS_ADDR=127.0.0.1:8200\n"
+	contents := "SERVER_DB_PASSWORD=from-file\nSERVER_HTTPS_ADDR=127.0.0.1:8200\n"
 	if err := os.WriteFile(path, []byte(contents), 0600); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("VAULT_SERVER_DB_PASSWORD", "from-process")
+	t.Setenv("SERVER_DB_PASSWORD", "from-process")
 
 	if err := loadDotEnv(path); err != nil {
 		t.Fatal(err)
 	}
-	if got := os.Getenv("VAULT_SERVER_DB_PASSWORD"); got != "from-process" {
+	if got := os.Getenv("SERVER_DB_PASSWORD"); got != "from-process" {
 		t.Fatalf("existing environment was overwritten: got %q", got)
 	}
-	if got := os.Getenv("VAULT_SERVER_HTTPS_ADDR"); got != "127.0.0.1:8200" {
+	if got := os.Getenv("SERVER_HTTPS_ADDR"); got != "127.0.0.1:8200" {
 		t.Fatalf("env file value was not loaded: got %q", got)
 	}
 }

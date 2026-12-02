@@ -63,23 +63,23 @@ func loadServerConfig(args []string) (serverConfig, error) {
 	flags := flag.NewFlagSet("admin-panel", flag.ContinueOnError)
 	flags.SetOutput(os.Stderr)
 	config := serverConfig{}
-	flags.StringVar(&config.AppName, "app-name", envDefault("ADMIN_PANEL_APP_NAME", envDefault("VAULT_SERVER_APP_NAME", "Admin Panel")), "display name used in the web admin")
-	flags.StringVar(&config.Addr, "https-addr", envDefault("VAULT_SERVER_HTTPS_ADDR", "127.0.0.1:9200"), "HTTPS server address")
-	flags.StringVar(&config.HTTPAddr, "http-addr", envDefault("VAULT_SERVER_HTTP_ADDR", "127.0.0.1:9201"), "HTTP server address (disabled by default)")
-	flags.StringVar(&config.DBPath, "db", envDefault("VAULT_SERVER_DB", "vault.db"), "path to database file")
-	flags.StringVar(&config.DataDir, "data-dir", envDefault("VAULT_SERVER_DATA_DIR", ""), "directory containing server state files")
-	flags.StringVar(&config.BackupDir, "backup-dir", envDefault("VAULT_SERVER_BACKUP_DIR", ""), "directory for scheduled server backups")
-	flags.StringVar(&config.SecretsDBPath, "secrets-db", envDefault("VAULT_SERVER_SECRETS_DB", ""), "path to encrypted secrets database")
-	flags.StringVar(&config.OperatorDBPath, "operator-db", envDefault("VAULT_SERVER_OPERATOR_DB", ""), "optional path to encrypted operator database (enables operator accounts)")
-	flags.StringVar(&config.AuditDBPath, "audit-db", envDefault("VAULT_SERVER_AUDIT_DB", ""), "path to encrypted audit database base file (default: <data-dir>/audit/audit.db)")
-	flags.StringVar(&config.TLSCertPath, "tls-cert", envDefault("VAULT_SERVER_TLS_CERT", ""), "path to TLS certificate PEM")
-	flags.StringVar(&config.TLSKeyPath, "tls-key", envDefault("VAULT_SERVER_TLS_KEY", ""), "path to TLS private key PEM")
-	flags.StringVar(&config.DBPassword, "db-password", envDefault("VAULT_SERVER_DB_PASSWORD", ""), "password used to decrypt the database key file")
-	flags.BoolVar(&config.AllowPlaintextDB, "allow-plaintext-db", envBool("VAULT_SERVER_ALLOW_PLAINTEXT_DB", false), "allow an existing plaintext SQLite database (insecure)")
-	flags.BoolVar(&config.LogAPIDBMetrics, "log-api-db-metrics", envBool("VAULT_SERVER_LOG_API_DB_METRICS", false), "include detailed database metrics in API access logs")
-	flags.StringVar(&config.EnvFilePath, "env-file", envDefault("VAULT_SERVER_ENV_FILE", ".env"), "path to .env configuration file")
-	flags.StringVar(&config.MTLSCACertPath, "mtls-ca-cert", envDefault("VAULT_SERVER_MTLS_CA_CERT", ""), "CA certificate PEM used to verify HTTPS client certificates")
-	trustedProxies := flags.String("trusted-proxies", envDefault("VAULT_SERVER_TRUSTED_PROXIES", ""), "comma-separated proxy IP/CIDR ranges allowed to set forwarding headers")
+	flags.StringVar(&config.AppName, "app-name", envDefault("ADMIN_PANEL_APP_NAME", envDefault("SERVER_APP_NAME", "Admin Panel")), "display name used in the web admin")
+	flags.StringVar(&config.Addr, "https-addr", envDefault("SERVER_HTTPS_ADDR", "127.0.0.1:9200"), "HTTPS server address")
+	flags.StringVar(&config.HTTPAddr, "http-addr", envDefault("SERVER_HTTP_ADDR", "127.0.0.1:9201"), "HTTP server address (disabled by default)")
+	flags.StringVar(&config.DBPath, "db", envDefault("SERVER_DB", "vault.db"), "path to database file")
+	flags.StringVar(&config.DataDir, "data-dir", envDefault("SERVER_DATA_DIR", ""), "directory containing server state files")
+	flags.StringVar(&config.BackupDir, "backup-dir", envDefault("SERVER_BACKUP_DIR", ""), "directory for scheduled server backups")
+	flags.StringVar(&config.SecretsDBPath, "secrets-db", envDefault("SERVER_SECRETS_DB", ""), "path to encrypted secrets database")
+	flags.StringVar(&config.OperatorDBPath, "operator-db", envDefault("SERVER_OPERATOR_DB", ""), "optional path to encrypted operator database (enables operator accounts)")
+	flags.StringVar(&config.AuditDBPath, "audit-db", envDefault("SERVER_AUDIT_DB", ""), "path to encrypted audit database base file (default: <data-dir>/audit/audit.db)")
+	flags.StringVar(&config.TLSCertPath, "tls-cert", envDefault("SERVER_TLS_CERT", ""), "path to TLS certificate PEM")
+	flags.StringVar(&config.TLSKeyPath, "tls-key", envDefault("SERVER_TLS_KEY", ""), "path to TLS private key PEM")
+	flags.StringVar(&config.DBPassword, "db-password", envDefault("SERVER_DB_PASSWORD", ""), "password used to decrypt the database key file")
+	flags.BoolVar(&config.AllowPlaintextDB, "allow-plaintext-db", envBool("SERVER_ALLOW_PLAINTEXT_DB", false), "allow an existing plaintext SQLite database (insecure)")
+	flags.BoolVar(&config.LogAPIDBMetrics, "log-api-db-metrics", envBool("SERVER_LOG_API_DB_METRICS", false), "include detailed database metrics in API access logs")
+	flags.StringVar(&config.EnvFilePath, "env-file", envDefault("SERVER_ENV_FILE", ".env"), "path to .env configuration file")
+	flags.StringVar(&config.MTLSCACertPath, "mtls-ca-cert", envDefault("SERVER_MTLS_CA_CERT", ""), "CA certificate PEM used to verify HTTPS client certificates")
+	trustedProxies := flags.String("trusted-proxies", envDefault("SERVER_TRUSTED_PROXIES", ""), "comma-separated proxy IP/CIDR ranges allowed to set forwarding headers")
 
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -99,12 +99,12 @@ func loadServerConfig(args []string) (serverConfig, error) {
 	config.BackupDir = strings.TrimSpace(config.BackupDir)
 	config.TLSCertPath = strings.TrimSpace(config.TLSCertPath)
 	config.TLSKeyPath = strings.TrimSpace(config.TLSKeyPath)
-	config.SetupKey = os.Getenv("VAULT_SERVER_SETUP_KEY")
-	config.BlogSMTPHost = strings.TrimSpace(envDefault("VAULT_SERVER_BLOG_SMTP_HOST", ""))
-	config.BlogSMTPPort = strings.TrimSpace(envDefault("VAULT_SERVER_BLOG_SMTP_PORT", "587"))
-	config.BlogSMTPUser = strings.TrimSpace(envDefault("VAULT_SERVER_BLOG_SMTP_USER", ""))
-	config.BlogSMTPPassword = os.Getenv("VAULT_SERVER_BLOG_SMTP_PASSWORD")
-	config.BlogSMTPFrom = strings.TrimSpace(envDefault("VAULT_SERVER_BLOG_SMTP_FROM", ""))
+	config.SetupKey = os.Getenv("SERVER_SETUP_KEY")
+	config.BlogSMTPHost = strings.TrimSpace(envDefault("SERVER_BLOG_SMTP_HOST", ""))
+	config.BlogSMTPPort = strings.TrimSpace(envDefault("SERVER_BLOG_SMTP_PORT", "587"))
+	config.BlogSMTPUser = strings.TrimSpace(envDefault("SERVER_BLOG_SMTP_USER", ""))
+	config.BlogSMTPPassword = os.Getenv("SERVER_BLOG_SMTP_PASSWORD")
+	config.BlogSMTPFrom = strings.TrimSpace(envDefault("SERVER_BLOG_SMTP_FROM", ""))
 	if _, _, err := blog.NewSMTPSender(blog.SMTPConfig{
 		Host: config.BlogSMTPHost, Port: config.BlogSMTPPort,
 		User: config.BlogSMTPUser, Password: config.BlogSMTPPassword,
@@ -117,7 +117,7 @@ func loadServerConfig(args []string) (serverConfig, error) {
 		return serverConfig{}, fmt.Errorf("--tls-cert and --tls-key must either both be set or both be omitted")
 	}
 	if config.DBPassword == "" {
-		return serverConfig{}, fmt.Errorf("database key password is required: set --db-password or VAULT_SERVER_DB_PASSWORD")
+		return serverConfig{}, fmt.Errorf("database key password is required: set --db-password or SERVER_DB_PASSWORD")
 	}
 
 	resolvedDB, err := filepath.Abs(config.DBPath)
@@ -256,7 +256,7 @@ func envBool(name string, fallback bool) bool {
 }
 
 func envFileFromArgs(args []string) string {
-	path := envDefault("VAULT_SERVER_ENV_FILE", ".env")
+	path := envDefault("SERVER_ENV_FILE", ".env")
 	for i, arg := range args {
 		if arg == "--" {
 			break

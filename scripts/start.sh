@@ -12,8 +12,8 @@ CERT_DIR=$DATA_DIR/cert
 mkdir -p "$DATA_DIR" "$BACKUP_DIR" "$CERT_DIR"
 chmod 700 "$CERT_DIR"
 
-export VAULT_SERVER_DB=$DATA_DIR/vault.db
-export VAULT_SERVER_SECRETS_DB=$DATA_DIR/vault-secrets.db
+export SERVER_DB=$DATA_DIR/vault.db
+export SERVER_SECRETS_DB=$DATA_DIR/vault-secrets.db
 TLS_CERT=$CERT_DIR/localhost.pem
 TLS_KEY=$CERT_DIR/localhost-key.pem
 LEGACY_TLS_CERT=$DATA_DIR/localhost.pem
@@ -46,11 +46,11 @@ if [[ ! -f "$TLS_CERT" || ! -f "$TLS_KEY" ]]; then
 fi
 chmod 600 "$TLS_CERT" "$TLS_KEY"
 
-export VAULT_SERVER_DB_PASSWORD="${VAULT_SERVER_DB_PASSWORD:-local-development-password}"
+export SERVER_DB_PASSWORD="${SERVER_DB_PASSWORD:-local-development-password}"
 
-echo "Using admin server DB at $VAULT_SERVER_DB"
-echo "Using admin server secrets DB at $VAULT_SERVER_SECRETS_DB"
+echo "Using admin server DB at $SERVER_DB"
+echo "Using admin server secrets DB at $SERVER_SECRETS_DB"
 echo "Using admin server backups at $BACKUP_DIR"
 echo "Using TLS certificate at $TLS_CERT"
 
-exec "$ROOT_DIR/bin/admin-panel" --db "$VAULT_SERVER_DB" --secrets-db "$VAULT_SERVER_SECRETS_DB" --backup-dir "$BACKUP_DIR" --http-addr "127.0.0.1:9201" --https-addr "127.0.0.1:9200" --tls-cert "$TLS_CERT" --tls-key "$TLS_KEY"
+exec "$ROOT_DIR/bin/admin-panel" --db "$SERVER_DB" --secrets-db "$SERVER_SECRETS_DB" --backup-dir "$BACKUP_DIR" --http-addr "127.0.0.1:9201" --https-addr "127.0.0.1:9200" --tls-cert "$TLS_CERT" --tls-key "$TLS_KEY"

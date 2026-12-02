@@ -14,24 +14,24 @@ func TestLoadServerConfigAppliesEnvFileEnvironmentAndFlagPrecedence(t *testing.T
 	dir := t.TempDir()
 	envPath := filepath.Join(dir, "server.env")
 	envFile := strings.Join([]string{
-		"VAULT_SERVER_DB_PASSWORD=from-file",
-		"VAULT_SERVER_HTTPS_ADDR=127.0.0.1:8100",
-		"VAULT_SERVER_HTTP_ADDR=127.0.0.1:8101",
-		"VAULT_SERVER_DB=" + filepath.Join(dir, "file.db"),
-		"VAULT_SERVER_DATA_DIR=" + filepath.Join(dir, "file-data"),
-		"VAULT_SERVER_BACKUP_DIR=" + filepath.Join(dir, "file-backups"),
-		"VAULT_SERVER_AUDIT_DB=" + filepath.Join(dir, "audit.db"),
-		"VAULT_SERVER_OPERATOR_DB=" + filepath.Join(dir, "operators.db"),
-		"VAULT_SERVER_ALLOW_PLAINTEXT_DB=true",
-		"VAULT_SERVER_LOG_API_DB_METRICS=true",
-		"VAULT_SERVER_TRUSTED_PROXIES=10.10.0.0/16",
-		"VAULT_SERVER_SETUP_KEY=from-file",
+		"SERVER_DB_PASSWORD=from-file",
+		"SERVER_HTTPS_ADDR=127.0.0.1:8100",
+		"SERVER_HTTP_ADDR=127.0.0.1:8101",
+		"SERVER_DB=" + filepath.Join(dir, "file.db"),
+		"SERVER_DATA_DIR=" + filepath.Join(dir, "file-data"),
+		"SERVER_BACKUP_DIR=" + filepath.Join(dir, "file-backups"),
+		"SERVER_AUDIT_DB=" + filepath.Join(dir, "audit.db"),
+		"SERVER_OPERATOR_DB=" + filepath.Join(dir, "operators.db"),
+		"SERVER_ALLOW_PLAINTEXT_DB=true",
+		"SERVER_LOG_API_DB_METRICS=true",
+		"SERVER_TRUSTED_PROXIES=10.10.0.0/16",
+		"SERVER_SETUP_KEY=from-file",
 	}, "\n")
 	if err := os.WriteFile(envPath, []byte(envFile), 0600); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("VAULT_SERVER_DB_PASSWORD", "from-process")
-	t.Setenv("VAULT_SERVER_SETUP_KEY", "process-setup-key")
+	t.Setenv("SERVER_DB_PASSWORD", "from-process")
+	t.Setenv("SERVER_SETUP_KEY", "process-setup-key")
 
 	config, err := loadServerConfig([]string{
 		"--env-file", envPath,
@@ -74,7 +74,7 @@ func TestLoadServerConfigAppliesEnvFileEnvironmentAndFlagPrecedence(t *testing.T
 
 func TestLoadServerConfigValidatesRequiredAndRelatedOptions(t *testing.T) {
 	unsetServerConfigEnvironment(t)
-	t.Setenv("VAULT_SERVER_DB_PASSWORD", "valid-password")
+	t.Setenv("SERVER_DB_PASSWORD", "valid-password")
 	for _, test := range []struct {
 		name string
 		args []string
@@ -130,7 +130,7 @@ func TestLoadServerConfigReportsHelpRequest(t *testing.T) {
 
 func TestLoadServerConfigAppliesAndValidatesAppName(t *testing.T) {
 	unsetServerConfigEnvironment(t)
-	t.Setenv("VAULT_SERVER_DB_PASSWORD", "valid-password")
+	t.Setenv("SERVER_DB_PASSWORD", "valid-password")
 	t.Setenv("ADMIN_PANEL_APP_NAME", "Studio Control")
 
 	config, err := loadServerConfig([]string{"--env-file="})
@@ -149,7 +149,7 @@ func TestLoadServerConfigAppliesAndValidatesAppName(t *testing.T) {
 
 func TestLoadServerConfigDefaultsBackupBesideData(t *testing.T) {
 	unsetServerConfigEnvironment(t)
-	t.Setenv("VAULT_SERVER_DB_PASSWORD", "valid-password")
+	t.Setenv("SERVER_DB_PASSWORD", "valid-password")
 	config, err := loadServerConfig([]string{"--env-file=", "--data-dir", "/data"})
 	if err != nil {
 		t.Fatal(err)
@@ -177,30 +177,30 @@ func TestLoadServerConfigDefaultsBackupBesideData(t *testing.T) {
 func unsetServerConfigEnvironment(t *testing.T) {
 	t.Helper()
 	for _, key := range []string{
-		"VAULT_SERVER_HTTPS_ADDR",
-		"VAULT_SERVER_HTTP_ADDR",
-		"VAULT_SERVER_DB",
-		"VAULT_SERVER_DATA_DIR",
-		"VAULT_SERVER_BACKUP_DIR",
-		"VAULT_SERVER_SECRETS_DB",
-		"VAULT_SERVER_OPERATOR_DB",
-		"VAULT_SERVER_AUDIT_DB",
-		"VAULT_SERVER_TLS_CERT",
-		"VAULT_SERVER_TLS_KEY",
-		"VAULT_SERVER_DB_PASSWORD",
-		"VAULT_SERVER_ALLOW_PLAINTEXT_DB",
-		"VAULT_SERVER_LOG_API_DB_METRICS",
-		"VAULT_SERVER_ENV_FILE",
-		"VAULT_SERVER_MTLS_CA_CERT",
-		"VAULT_SERVER_TRUSTED_PROXIES",
-		"VAULT_SERVER_SETUP_KEY",
-		"VAULT_SERVER_APP_NAME",
+		"SERVER_HTTPS_ADDR",
+		"SERVER_HTTP_ADDR",
+		"SERVER_DB",
+		"SERVER_DATA_DIR",
+		"SERVER_BACKUP_DIR",
+		"SERVER_SECRETS_DB",
+		"SERVER_OPERATOR_DB",
+		"SERVER_AUDIT_DB",
+		"SERVER_TLS_CERT",
+		"SERVER_TLS_KEY",
+		"SERVER_DB_PASSWORD",
+		"SERVER_ALLOW_PLAINTEXT_DB",
+		"SERVER_LOG_API_DB_METRICS",
+		"SERVER_ENV_FILE",
+		"SERVER_MTLS_CA_CERT",
+		"SERVER_TRUSTED_PROXIES",
+		"SERVER_SETUP_KEY",
+		"SERVER_APP_NAME",
 		"ADMIN_PANEL_APP_NAME",
-		"VAULT_SERVER_BLOG_SMTP_HOST",
-		"VAULT_SERVER_BLOG_SMTP_PORT",
-		"VAULT_SERVER_BLOG_SMTP_USER",
-		"VAULT_SERVER_BLOG_SMTP_PASSWORD",
-		"VAULT_SERVER_BLOG_SMTP_FROM",
+		"SERVER_BLOG_SMTP_HOST",
+		"SERVER_BLOG_SMTP_PORT",
+		"SERVER_BLOG_SMTP_USER",
+		"SERVER_BLOG_SMTP_PASSWORD",
+		"SERVER_BLOG_SMTP_FROM",
 	} {
 		value, exists := os.LookupEnv(key)
 		key := key
@@ -217,8 +217,8 @@ func unsetServerConfigEnvironment(t *testing.T) {
 
 func TestLoadServerConfigRejectsIncompleteBlogSMTP(t *testing.T) {
 	unsetServerConfigEnvironment(t)
-	t.Setenv("VAULT_SERVER_DB_PASSWORD", "valid-password")
-	t.Setenv("VAULT_SERVER_BLOG_SMTP_HOST", "127.0.0.1")
+	t.Setenv("SERVER_DB_PASSWORD", "valid-password")
+	t.Setenv("SERVER_BLOG_SMTP_HOST", "127.0.0.1")
 	_, err := loadServerConfig([]string{"--env-file="})
 	if err == nil || !strings.Contains(err.Error(), "host and sender") {
 		t.Fatalf("loadServerConfig error = %v", err)
@@ -227,12 +227,12 @@ func TestLoadServerConfigRejectsIncompleteBlogSMTP(t *testing.T) {
 
 func TestLoadServerConfigLoadsBlogSMTP(t *testing.T) {
 	unsetServerConfigEnvironment(t)
-	t.Setenv("VAULT_SERVER_DB_PASSWORD", "valid-password")
-	t.Setenv("VAULT_SERVER_BLOG_SMTP_HOST", "127.0.0.1")
-	t.Setenv("VAULT_SERVER_BLOG_SMTP_PORT", "1025")
-	t.Setenv("VAULT_SERVER_BLOG_SMTP_USER", "test")
-	t.Setenv("VAULT_SERVER_BLOG_SMTP_PASSWORD", "secret")
-	t.Setenv("VAULT_SERVER_BLOG_SMTP_FROM", "blog@example.test")
+	t.Setenv("SERVER_DB_PASSWORD", "valid-password")
+	t.Setenv("SERVER_BLOG_SMTP_HOST", "127.0.0.1")
+	t.Setenv("SERVER_BLOG_SMTP_PORT", "1025")
+	t.Setenv("SERVER_BLOG_SMTP_USER", "test")
+	t.Setenv("SERVER_BLOG_SMTP_PASSWORD", "secret")
+	t.Setenv("SERVER_BLOG_SMTP_FROM", "blog@example.test")
 	config, err := loadServerConfig([]string{"--env-file="})
 	if err != nil {
 		t.Fatal(err)
