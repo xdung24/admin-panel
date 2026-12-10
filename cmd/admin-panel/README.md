@@ -50,8 +50,8 @@ generated only until the first account is created.
 An unconfigured server allows initial administrator setup for 20 minutes. The setup window is stored in the database, so restarting the server does not reset it. After expiry, the setup page returns `423 Locked` until an administrator resets the unconfigured server's database state.
 
 First-run setup has five phases: validate the setup key, optionally configure
-domains and the server certificate, create the Admin account, select optional
-app extensions, and continue to the login page. Skipping domain configuration
+domains and the server certificate, name the application and create the Admin
+account, select optional app extensions, and continue to the login page. Skipping domain configuration
 keeps the current domain and certificate settings. When Operators is selected,
 setup initializes its encrypted operator database at the default
 `*-operators.db` path beside the main database; an explicitly configured
@@ -122,7 +122,8 @@ edits. The Blog API adds search (`q`), tag, and post-type filters, rendered and
 sanitized HTML, and app-token-protected RSS and sitemap endpoints.
 
 The encrypted, versioned secret is the source of truth for each post. Posts are
-stored at the dedicated `blog/posts/{slug}` namespace, so changing blog content uses the same
+stored inside the dedicated `blog` engine at `posts/{slug}` (the fully
+qualified secret path is `blog/posts/{slug}`), so changing blog content uses the same
 encryption, version history, backup, and secret deletion behavior as other
 server data. Edits use secret compare-and-set semantics to prevent one
 administrator from silently overwriting a newer version. Blog list and edit
@@ -131,6 +132,9 @@ or mismatched records. Drafts are visible only in the admin web application;
 published posts are exposed on the public Blog pages and through the
 token-authenticated Blog API. Drafts are never returned by either public or
 managed API list/detail responses.
+The `blog` engine is shown read-only in the Engines page with its live post
+count and a link to Blog management. It remains reserved and cannot be deleted,
+restored, or edited through the generic secret engine UI.
 
 Optional SMTP configuration enables a delivery test from the Blog editor:
 
@@ -241,6 +245,13 @@ SERVER_TRUSTED_PROXIES=10.0.0.0/8
 message, and authenticator issuer. `--app-name` overrides the environment.
 `SERVER_APP_NAME` remains supported as a compatibility alias. The name
 must contain 1-80 visible characters and no control characters.
+An Admin can change the display name at any time from **Security → Application**.
+The saved database setting takes precedence on later starts while command-line
+and environment values remain the fallback for installations that have not yet
+saved a name. Renaming applies immediately to the administration pages, Blog,
+backup and Operator pages, RSS metadata, and newly-created TOTP provisioning
+labels; it does not rename binaries, database files, log files, or backup
+archive names.
 
 Start it with:
 

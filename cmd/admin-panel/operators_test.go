@@ -104,6 +104,8 @@ func TestResolveOperatorDatabasePath(t *testing.T) {
 }
 
 func TestSetupPersistsOperatorsWithoutBackup(t *testing.T) {
+	originalAppName := currentConfiguredAppName()
+	t.Cleanup(func() { configuredAppName.Store(originalAppName) })
 	dir := t.TempDir()
 	db, err := sql.Open("sqlite3", filepath.Join(dir, "app.db"))
 	if err != nil {
@@ -114,6 +116,7 @@ func TestSetupPersistsOperatorsWithoutBackup(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := &server{
+		appName:        originalAppName,
 		db:             db,
 		dbPassword:     "test-database-password",
 		operatorDBPath: filepath.Join(dir, "app-operators.db"),
@@ -128,7 +131,7 @@ func TestSetupPersistsOperatorsWithoutBackup(t *testing.T) {
 	}()
 	response := httptest.NewRecorder()
 	s.setup(response, httptest.NewRequest(http.MethodPost, "/v1/setup", strings.NewReader(
-		`{"setup_key":"setup-key","username":"admin","password":"correct-horse-battery","password_confirmation":"correct-horse-battery","enable_operators":true}`,
+		`{"setup_key":"setup-key","app_name":"Setup Name","username":"admin","password":"correct-horse-battery","password_confirmation":"correct-horse-battery","enable_operators":true}`,
 	)))
 	if response.Code != http.StatusCreated {
 		t.Fatalf("setup status = %d, body = %s", response.Code, response.Body.String())
@@ -136,6 +139,12 @@ func TestSetupPersistsOperatorsWithoutBackup(t *testing.T) {
 	var value string
 	if err := db.QueryRow("SELECT value FROM server_settings WHERE key = ?", operatorExtensionEnabledSetting).Scan(&value); err != nil || value != "true" {
 		t.Fatalf("operator extension setting = %q, error %v", value, err)
+	}
+	if err := db.QueryRow("SELECT value FROM server_settings WHERE key = ?", appNameSetting).Scan(&value); err != nil || value != "Setup Name" {
+		t.Fatalf("application name setting = %q, error %v", value, err)
+	}
+	if s.displayName() != "Setup Name" || currentConfiguredAppName() != "Setup Name" {
+		t.Fatalf("live application name = %q / %q", s.displayName(), currentConfiguredAppName())
 	}
 }
 

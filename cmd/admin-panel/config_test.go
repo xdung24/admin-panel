@@ -1,6 +1,7 @@
 package main
 
 import (
+	"database/sql"
 	"errors"
 	"net"
 	"os"
@@ -144,6 +145,32 @@ func TestLoadServerConfigAppliesAndValidatesAppName(t *testing.T) {
 	_, err = loadServerConfig([]string{"--env-file=", "--app-name", "line\nbreak"})
 	if err == nil || !strings.Contains(err.Error(), "control characters") {
 		t.Fatalf("invalid application name error = %v", err)
+	}
+}
+
+func TestReadConfiguredAppNamePrefersPersistedValue(t *testing.T) {
+	db, err := sql.Open("sqlite3", filepath.Join(t.TempDir(), "vault.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := initializeDatabase(db); err != nil {
+		t.Fatal(err)
+	}
+	name, err := readConfiguredAppName(db, "Configured by flag")
+	if err != nil || name != "Configured by flag" {
+		t.Fatalf("fallback name = %q, error %v", name, err)
+	}
+	if _, err := db.Exec(
+		"INSERT INTO server_settings(key, value) VALUES (?, ?)",
+		appNameSetting,
+		"Saved in Security",
+	); err != nil {
+		t.Fatal(err)
+	}
+	name, err = readConfiguredAppName(db, "Configured by flag")
+	if err != nil || name != "Saved in Security" {
+		t.Fatalf("saved name = %q, error %v", name, err)
 	}
 }
 

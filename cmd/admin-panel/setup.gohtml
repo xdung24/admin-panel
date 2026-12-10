@@ -40,6 +40,8 @@
   <section id="phase3" hidden>
     <h2>Create administrator account</h2>
     <form id="adminForm">
+      <label>Application name<input name="app_name" type="text" value="{{appName}}" maxlength="80" autocomplete="organization" required></label>
+      <p class="muted">This name appears throughout the administration pages and can be changed later in Security settings.</p>
       <label>Admin username<input name="username" autocomplete="username" required></label>
       <label>Password<input name="password" type="password" autocomplete="new-password" minlength="12" required></label>
       <label>Confirm password<input name="password_confirmation" type="password" autocomplete="new-password" minlength="12" required></label>

@@ -339,6 +339,7 @@ func (s *server) getSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
+		"app_name":                       s.displayName(),
 		"enforce_mtls":                   enforced,
 		"auto_block_login_bruteforce_ip": autoBlock,
 		"enforce_mfa":                    enforceMFA,
@@ -357,22 +358,32 @@ func (s *server) updateSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var request struct {
-		EnforceMTLS                *bool `json:"enforce_mtls"`
-		AutoBlockLoginBruteforceIP *bool `json:"auto_block_login_bruteforce_ip"`
-		EnforceMFA                 *bool `json:"enforce_mfa"`
-		FileLogging                *bool `json:"file_logging"`
-		DisableAccessLog           *bool `json:"disable_access_log"`
-		AllowOperatorAudit         *bool `json:"allow_operator_audit"`
+		AppName                    *string `json:"app_name"`
+		EnforceMTLS                *bool   `json:"enforce_mtls"`
+		AutoBlockLoginBruteforceIP *bool   `json:"auto_block_login_bruteforce_ip"`
+		EnforceMFA                 *bool   `json:"enforce_mfa"`
+		FileLogging                *bool   `json:"file_logging"`
+		DisableAccessLog           *bool   `json:"disable_access_log"`
+		AllowOperatorAudit         *bool   `json:"allow_operator_audit"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid settings"})
 		return
 	}
+	appName := s.displayName()
+	if request.AppName != nil {
+		*request.AppName = strings.TrimSpace(*request.AppName)
+		if err := validateAppName(*request.AppName); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		appName = *request.AppName
+	}
 	if request.AllowOperatorAudit != nil && s.operatorDB == nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "operator extension is not enabled"})
 		return
 	}
-	if request.EnforceMTLS == nil && request.AutoBlockLoginBruteforceIP == nil &&
+	if request.AppName == nil && request.EnforceMTLS == nil && request.AutoBlockLoginBruteforceIP == nil &&
 		request.EnforceMFA == nil && request.FileLogging == nil && request.DisableAccessLog == nil &&
 		request.AllowOperatorAudit == nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "no settings provided"})
@@ -458,6 +469,16 @@ func (s *server) updateSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback()
+	if request.AppName != nil {
+		if _, err := tx.Exec(
+			"INSERT INTO server_settings(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+			appNameSetting,
+			appName,
+		); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not save settings"})
+			return
+		}
+	}
 	if request.EnforceMTLS != nil {
 		if _, err := tx.Exec(
 			"INSERT INTO server_settings(key, value) VALUES ('enforce_mtls', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
@@ -522,6 +543,12 @@ func (s *server) updateSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	fileLoggingSaved = preparedFileLogging
+	if request.AppName != nil {
+		s.mu.Lock()
+		s.appName = appName
+		s.mu.Unlock()
+		configuredAppName.Store(appName)
+	}
 	if request.DisableAccessLog != nil && s.logWriter != nil {
 		s.logWriter.setAccessLoggingEnabled(!accessLogDisabled)
 	}
@@ -533,8 +560,14 @@ func (s *server) updateSettings(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	detail := ""
+	if request.AppName != nil {
+		detail = appNameSetting + "=updated"
+	}
 	if request.EnforceMFA != nil {
-		detail = enforceMFASetting + "=" + strconv.FormatBool(enforceMFA)
+		if detail != "" {
+			detail += ","
+		}
+		detail += enforceMFASetting + "=" + strconv.FormatBool(enforceMFA)
 	}
 	if request.FileLogging != nil {
 		if detail != "" {
@@ -556,6 +589,7 @@ func (s *server) updateSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	s.recordAuditEvent(r, "update_settings", "success", s.auditRequestActor(r, "web"), "web", "server-settings", detail)
 	writeJSON(w, http.StatusOK, map[string]any{
+		"app_name":                       appName,
 		"enforce_mtls":                   enforced,
 		"auto_block_login_bruteforce_ip": autoBlock,
 		"enforce_mfa":                    enforceMFA,

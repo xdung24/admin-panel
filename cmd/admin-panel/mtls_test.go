@@ -187,6 +187,51 @@ func TestMFAEnforcementSettingPersistsAndSupportsPartialUpdates(t *testing.T) {
 	}
 }
 
+func TestApplicationNameCanBeChangedPersistently(t *testing.T) {
+	original := currentConfiguredAppName()
+	t.Cleanup(func() { configuredAppName.Store(original) })
+	s := newOperatorTestServer(t)
+	s.appName = "Original Name"
+	configuredAppName.Store(s.appName)
+
+	response := httptest.NewRecorder()
+	s.updateSettings(response, operatorRequestWithSession(
+		http.MethodPut,
+		"/v1/settings",
+		`{"app_name":"  Studio Control  "}`,
+		"admin-session",
+		true,
+	))
+	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"app_name":"Studio Control"`) {
+		t.Fatalf("rename response = %d, body %s", response.Code, response.Body.String())
+	}
+	if got := s.displayName(); got != "Studio Control" {
+		t.Fatalf("live application name = %q", got)
+	}
+	if got := currentConfiguredAppName(); got != "Studio Control" {
+		t.Fatalf("template application name = %q", got)
+	}
+	var persisted string
+	if err := s.db.QueryRow("SELECT value FROM server_settings WHERE key = ?", appNameSetting).Scan(&persisted); err != nil {
+		t.Fatal(err)
+	}
+	if persisted != "Studio Control" {
+		t.Fatalf("persisted application name = %q", persisted)
+	}
+
+	invalid := httptest.NewRecorder()
+	s.updateSettings(invalid, operatorRequestWithSession(
+		http.MethodPut,
+		"/v1/settings",
+		`{"app_name":"line\nbreak"}`,
+		"admin-session",
+		true,
+	))
+	if invalid.Code != http.StatusBadRequest {
+		t.Fatalf("invalid rename response = %d, body %s", invalid.Code, invalid.Body.String())
+	}
+}
+
 func TestAutomaticBackupSettingsAndCronValidation(t *testing.T) {
 	s := newOperatorTestServer(t)
 	s.backupEnabled = true

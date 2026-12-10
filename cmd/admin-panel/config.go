@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"crypto/x509"
+	"database/sql"
 	"errors"
 	"flag"
 	"fmt"
@@ -17,6 +18,8 @@ import (
 )
 
 var errHelpRequested = errors.New("help requested")
+
+const appNameSetting = "app_name"
 
 type serverConfig struct {
 	AppName            string
@@ -207,12 +210,29 @@ func validateAppName(name string) error {
 	if name == "" || len(name) > maxAppNameLength {
 		return fmt.Errorf("application name must contain between 1 and %d characters", maxAppNameLength)
 	}
+
 	for _, character := range name {
 		if character < 0x20 || character == 0x7f {
 			return errors.New("application name must not contain control characters")
 		}
 	}
 	return nil
+}
+
+func readConfiguredAppName(db *sql.DB, fallback string) (string, error) {
+	var name string
+	err := db.QueryRow("SELECT value FROM server_settings WHERE key = ?", appNameSetting).Scan(&name)
+	if err == sql.ErrNoRows {
+		return fallback, nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("read configured application name: %w", err)
+	}
+	name = strings.TrimSpace(name)
+	if err := validateAppName(name); err != nil {
+		return "", fmt.Errorf("invalid saved application name: %w", err)
+	}
+	return name, nil
 }
 
 func defaultSecretsDatabasePath(appDBPath string) string {

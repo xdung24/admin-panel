@@ -84,8 +84,16 @@ async function refreshMounts() {
     const row = list.insertRow();
     row.insertCell().textContent = mount.name;
     row.insertCell().textContent = String(mount.secret_count);
-    row.insertCell().textContent = mount.deleted ? 'Deleted; access removed' : 'Active';
+    row.insertCell().textContent = mount.managed ? 'Managed by Blog' : (mount.deleted ? 'Deleted; access removed' : 'Active');
     const actions = row.insertCell();
+    if (mount.managed) {
+      const link = document.createElement('a');
+      link.className = 'button button-outline';
+      link.href = '/blog.html';
+      link.textContent = 'Manage posts';
+      actions.append(link);
+      continue;
+    }
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'button button-outline';

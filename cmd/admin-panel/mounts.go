@@ -16,6 +16,7 @@ type secretMount struct {
 	CreatedAt   int64  `json:"created_at"`
 	DeletedAt   int64  `json:"deleted_at,omitempty"`
 	Deleted     bool   `json:"deleted"`
+	Managed     bool   `json:"managed"`
 	SecretCount int64  `json:"secret_count"`
 }
 
@@ -146,7 +147,7 @@ func (s *server) listManagedMounts(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rows, err := s.secretsDB.Query(`
-		SELECT m.name, m.created_at, m.deleted_at, (
+		SELECT m.name, m.created_at, m.deleted_at, m.name = ?, (
 			SELECT COUNT(*)
 			FROM secrets
 			WHERE substr(secrets.path, 1, length(m.name) + 1) = m.name || '/'
@@ -159,7 +160,6 @@ func (s *server) listManagedMounts(w http.ResponseWriter, r *http.Request) {
 			  )
 		)
 		FROM secret_mounts m
-		WHERE m.name != ?
 		ORDER BY m.name`, blogMount)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not list secret mounts"})
@@ -170,7 +170,7 @@ func (s *server) listManagedMounts(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var mount secretMount
 		var deletedAt sql.NullInt64
-		if err := rows.Scan(&mount.Name, &mount.CreatedAt, &deletedAt, &mount.SecretCount); err != nil {
+		if err := rows.Scan(&mount.Name, &mount.CreatedAt, &deletedAt, &mount.Managed, &mount.SecretCount); err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not read secret mounts"})
 			return
 		}

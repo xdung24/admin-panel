@@ -29,6 +29,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -96,6 +97,12 @@ type server struct {
 	loginDelay        func(context.Context) error
 }
 
+func (s *server) displayName() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.appName
+}
+
 type sessionInfo struct {
 	username           string
 	role               string
@@ -124,13 +131,14 @@ type setupDomainsRequest struct {
 }
 
 type setupAdminRequest struct {
-	SetupKey             string `json:"setup_key"`
-	Username             string `json:"username"`
-	Password             string `json:"password"`
-	PasswordConfirmation string `json:"password_confirmation"`
-	EnableOperators      bool   `json:"enable_operators"`
-	EnableBackup         bool   `json:"enable_backup"`
-	EnableBlog           bool   `json:"enable_blog"`
+	SetupKey             string  `json:"setup_key"`
+	AppName              *string `json:"app_name"`
+	Username             string  `json:"username"`
+	Password             string  `json:"password"`
+	PasswordConfirmation string  `json:"password_confirmation"`
+	EnableOperators      bool    `json:"enable_operators"`
+	EnableBackup         bool    `json:"enable_backup"`
+	EnableBlog           bool    `json:"enable_blog"`
 }
 
 type secretRequest struct {
@@ -155,10 +163,18 @@ func (w httpErrorLogWriter) Write(p []byte) (int, error) {
 //go:embed *.gohtml public
 var embeddedFiles embed.FS
 
-var configuredAppName = "Admin Panel"
+var configuredAppName atomic.Value
+
+func init() {
+	configuredAppName.Store("Admin Panel")
+}
+
+func currentConfiguredAppName() string {
+	return configuredAppName.Load().(string)
+}
 
 var pageTemplate = template.Must(template.New("admin").Funcs(template.FuncMap{
-	"appName": func() string { return configuredAppName },
+	"appName": currentConfiguredAppName,
 }).ParseFS(embeddedFiles, "*.gohtml"))
 
 func main() {
@@ -170,7 +186,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	configuredAppName = config.AppName
+	configuredAppName.Store(config.AppName)
 	if err := os.MkdirAll("logs", 0700); err != nil {
 		log.Fatal(err)
 	}
@@ -279,6 +295,11 @@ func main() {
 	if err := initializeDatabase(db); err != nil {
 		log.Fatal(err)
 	}
+	config.AppName, err = readConfiguredAppName(db, config.AppName)
+	if err != nil {
+		log.Fatal(err)
+	}
+	configuredAppName.Store(config.AppName)
 	var migrateOperatorSetting bool
 	config.OperatorDBPath, migrateOperatorSetting, err = resolveOperatorDatabasePath(db, config)
 	if err != nil {
@@ -1019,6 +1040,14 @@ func (s *server) setup(w http.ResponseWriter, r *http.Request) {
 	if !s.setupKeyValid(w, req.SetupKey) {
 		return
 	}
+	appName := s.displayName()
+	if req.AppName != nil {
+		appName = strings.TrimSpace(*req.AppName)
+		if err := validateAppName(appName); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+	}
 	if subtle.ConstantTimeCompare([]byte(req.Password), []byte(req.PasswordConfirmation)) != 1 {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "passwords do not match"})
 		return
@@ -1066,6 +1095,16 @@ func (s *server) setup(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not create account"})
 		return
 	}
+	if req.AppName != nil {
+		if _, err := tx.Exec(
+			"INSERT INTO server_settings(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+			appNameSetting,
+			appName,
+		); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not save application settings"})
+			return
+		}
+	}
 	if req.EnableBackup {
 		if _, err := tx.Exec(
 			"INSERT INTO server_settings(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
@@ -1106,6 +1145,12 @@ func (s *server) setup(w http.ResponseWriter, r *http.Request) {
 	s.adminName = req.Username
 	s.backupEnabled = req.EnableBackup
 	s.blogEnabled = req.EnableBlog
+	if req.AppName != nil {
+		s.mu.Lock()
+		s.appName = appName
+		s.mu.Unlock()
+		configuredAppName.Store(appName)
+	}
 	s.setupKey = ""
 	if err := os.Remove(s.setupKeyPath); err != nil && !os.IsNotExist(err) {
 		log.Printf("WARNING: could not remove setup key file %s: %v", s.setupKeyPath, err)
@@ -2951,7 +2996,7 @@ func (s *server) serveBlogTokens(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.blogHandler.RenderTokensPage(w, blog.PageOptions{
-		AppName:      s.appName,
+		AppName:      s.displayName(),
 		HasOperators: s.operatorDB != nil,
 		HasBackup:    s.backupEnabled,
 		EnforceMTLS:  enforceMTLS,
@@ -2987,7 +3032,7 @@ func (s *server) serveBlog(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.blogHandler.RenderPage(w, blog.PageOptions{
-		AppName:        s.appName,
+		AppName:        s.displayName(),
 		HasOperators:   s.operatorDB != nil,
 		HasBackup:      s.backupEnabled,
 		Timezone:       sessionTimezone(session),
@@ -3032,7 +3077,7 @@ func (s *server) serveBackup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var output bytes.Buffer
-	if err := backup.RenderPageWithBrandAndBlog(&output, s.operatorDB != nil, s.appName, s.blogEnabled); err != nil {
+	if err := backup.RenderPageWithBrandAndBlog(&output, s.operatorDB != nil, s.displayName(), s.blogEnabled); err != nil {
 		http.Error(w, "internal server error", http.StatusInternalServerError)
 		return
 	}
@@ -3064,7 +3109,7 @@ func (s *server) serveOperators(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var output bytes.Buffer
-	if err := operator.RenderPageWithBrandAndBlog(&output, s.backupEnabled, s.appName, s.blogEnabled); err != nil {
+	if err := operator.RenderPageWithBrandAndBlog(&output, s.backupEnabled, s.displayName(), s.blogEnabled); err != nil {
 		http.Error(w, "internal server error", http.StatusInternalServerError)
 		return
 	}

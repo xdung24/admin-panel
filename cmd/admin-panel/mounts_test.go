@@ -112,6 +112,7 @@ func TestManagedMountsCountVisibleSecretsByExactEngine(t *testing.T) {
 		Mounts []struct {
 			Name        string `json:"name"`
 			Deleted     bool   `json:"deleted"`
+			Managed     bool   `json:"managed"`
 			SecretCount int64  `json:"secret_count"`
 		} `json:"mounts"`
 	}
@@ -120,9 +121,11 @@ func TestManagedMountsCountVisibleSecretsByExactEngine(t *testing.T) {
 	}
 	counts := make(map[string]int64, len(result.Mounts))
 	deleted := make(map[string]bool, len(result.Mounts))
+	managed := make(map[string]bool, len(result.Mounts))
 	for _, mount := range result.Mounts {
 		counts[mount.Name] = mount.SecretCount
 		deleted[mount.Name] = mount.Deleted
+		managed[mount.Name] = mount.Managed
 	}
 	for name, want := range map[string]int64{
 		"kv":        1,
@@ -137,6 +140,39 @@ func TestManagedMountsCountVisibleSecretsByExactEngine(t *testing.T) {
 	if !deleted["archive"] {
 		t.Error("soft-deleted engine was not included in the managed mount list")
 	}
+	if managed["kv"] || managed["archive"] {
+		t.Error("ordinary engine was marked as managed by Blog")
+	}
+}
+
+func TestManagedMountsShowBlogEngineReadOnly(t *testing.T) {
+	s := newOperatorTestServer(t)
+	s.blogEnabled = true
+	if err := s.enableBlogExtension(); err != nil {
+		t.Fatal(err)
+	}
+	insertTestSecretRecord(t, s.secretsDB, "blog/posts/welcome", "ciphertext")
+
+	response := httptest.NewRecorder()
+	s.listManagedMounts(response, operatorRequestWithSession(http.MethodGet, "/v1/mounts/managed", "", "admin-session", true))
+	if response.Code != http.StatusOK {
+		t.Fatalf("list managed mounts = %d, body %s", response.Code, response.Body.String())
+	}
+	var result struct {
+		Mounts []secretMount `json:"mounts"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
+		t.Fatal(err)
+	}
+	for _, mount := range result.Mounts {
+		if mount.Name == blogMount {
+			if !mount.Managed || mount.SecretCount != 1 || mount.Deleted {
+				t.Fatalf("blog mount = %#v", mount)
+			}
+			return
+		}
+	}
+	t.Fatal("blog mount is missing from managed engines")
 }
 
 func TestMountRouteAndSoftDeleteRestoreDoNotRestoreGrants(t *testing.T) {

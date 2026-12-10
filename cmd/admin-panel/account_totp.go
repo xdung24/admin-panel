@@ -43,7 +43,7 @@ func (s *server) getAccountTOTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if pending {
 		response["secret"] = state.secret.String
-		response["provisioning_uri"] = totpProvisioningURIForApp(state.secret.String, session.username, s.appName)
+		response["provisioning_uri"] = totpProvisioningURIForApp(state.secret.String, session.username, s.displayName())
 	}
 	writeJSON(w, http.StatusOK, response)
 }
@@ -93,7 +93,7 @@ func (s *server) setupAccountTOTP(w http.ResponseWriter, r *http.Request) {
 	s.recordAuditEvent(r, "start_mfa_setup", "success", session.username, "web", "account:"+session.username, "")
 	writeJSON(w, http.StatusOK, map[string]string{
 		"secret":           secret,
-		"provisioning_uri": totpProvisioningURIForApp(secret, session.username, s.appName),
+		"provisioning_uri": totpProvisioningURIForApp(secret, session.username, s.displayName()),
 	})
 }
 
@@ -486,7 +486,7 @@ func (s *server) consumeRecoveryCodeForRequest(r *http.Request, username, code s
 }
 
 func totpProvisioningURI(secret, username string) string {
-	return totpProvisioningURIForApp(secret, username, "Admin Panel")
+	return totpProvisioningURIForApp(secret, username, currentConfiguredAppName())
 }
 
 func totpProvisioningURIForApp(secret, username, appName string) string {

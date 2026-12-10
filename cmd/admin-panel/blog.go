@@ -240,7 +240,12 @@ func (s *server) testBlogMail(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "to must be a valid email address"})
 		return
 	}
-	if err := s.blogMailer.Send(address.Address, "Blog SMTP test", "The admin-panel Blog extension SMTP connection is working."); err != nil {
+	appName := s.displayName()
+	if err := s.blogMailer.Send(
+		address.Address,
+		appName+" Blog SMTP test",
+		"The "+appName+" Blog extension SMTP connection is working.",
+	); err != nil {
 		s.recordAuditEvent(r, "test_blog_mail", "failure", s.auditRequestActor(r, "web"), "web", "blog:mail", "delivery_error")
 		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "could not deliver test message"})
 		return
@@ -259,7 +264,7 @@ func (s *server) serveBlogSite(w http.ResponseWriter, r *http.Request) {
 		tag = strings.TrimSpace(r.URL.Query().Get("tag"))
 	}
 	if err := s.blogHandler.RenderSite(w, blog.SiteOptions{
-		AppName:  s.appName,
+		AppName:  s.displayName(),
 		Query:    r.URL.Query().Get("q"),
 		Tag:      tag,
 		PostType: r.URL.Query().Get("type"),
@@ -291,7 +296,7 @@ func (s *server) servePublicBlogPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.blogHandler.RenderPublishedPost(w, post.Slug, blog.SiteOptions{
-		AppName: s.appName,
+		AppName: s.displayName(),
 		Origin:  s.blogRequestOrigin(r),
 	}); err != nil {
 		s.handleBlogRenderError(w, r, err)
@@ -495,12 +500,13 @@ func (s *server) renderBlogFeed(w http.ResponseWriter, r *http.Request, posts []
 			Description: post.Excerpt, PubDate: published.Format(time.RFC1123Z),
 		})
 	}
+	appName := s.displayName()
 	feed := blogRSS{
 		Version: "2.0",
 		Channel: blogRSSChannel{
-			Title:       s.appName + " Blog",
+			Title:       appName + " Blog",
 			Link:        origin + "/blog/site",
-			Description: "Published posts from " + s.appName,
+			Description: "Published posts from " + appName,
 			Items:       items,
 		},
 	}
