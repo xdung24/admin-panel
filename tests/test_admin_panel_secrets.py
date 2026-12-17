@@ -41,28 +41,25 @@ def main() -> None:
         require(previous["data"]["password"] == "db-password", "read previous secret version")
         print("PASS: inspect and read secret version history")
 
-        api_token, _, _ = server.create_api_token("version-audit")
-        api_headers = {"X-Vault-Token": api_token}
-        status, api_write = server.client.json(
+        status, write = server.client.json(
             "PUT",
-            f"{server.https_url}/api/v1/kv/data/app/database",
-            headers=api_headers,
+            f"{server.https_url}/v1/secrets/app/database",
             data={
-                "data": {"username": "db-admin", "password": "api-password"},
+                "data": {"username": "db-admin", "password": "latest-password"},
                 "options": {"cas": 2},
             },
         )
-        assert_status(200, status, "write API secret version")
-        require(api_write["data"]["version"] == 3, "API write version")
-        status, api_read = server.client.json(
-            "GET", f"{server.https_url}/api/v1/kv/data/app/database", headers=api_headers
+        assert_status(200, status, "write secret version with compare-and-set")
+        require(write["version"] == 3, "compare-and-set write version")
+        status, _ = server.client.json(
+            "PUT",
+            f"{server.https_url}/v1/secrets/app/database",
+            data={"data": {"password": "stale-password"}, "options": {"cas": 2}},
         )
-        assert_status(200, status, "read API secret version")
-        require(api_read["data"]["metadata"]["version"] == 3, "API read version")
-        status, _ = server.client.request(
-            "DELETE", f"{server.https_url}/api/v1/kv/data/app/database", headers=api_headers
-        )
-        assert_status(204, status, "soft-delete API secret version")
+        assert_status(409, status, "reject stale compare-and-set version")
+        status, latest = server.client.json("GET", f"{server.https_url}/v1/secrets/app/database")
+        assert_status(200, status, "read latest secret version")
+        require(latest["version"] == 3 and latest["data"]["password"] == "latest-password", "latest version survives stale write")
         status, editor = server.client.request("GET", f"{server.https_url}/secret.html")
         assert_status(200, status, "serve secret editor")
         require(
@@ -85,31 +82,30 @@ def main() -> None:
         require(any(e["action"] == "update" and e["resource"] == "kv/app/database" for e in audit["events"]), "filtered audit")
         require(
             any(e["source"] == "web" and e["detail"] == "version=2" for e in audit["events"])
-            and any(e["source"] == "api" and e["detail"] == "version=3" for e in audit["events"]),
-            "audit update versions for web and API",
+            and any(e["source"] == "web" and e["detail"] == "version=3" for e in audit["events"]),
+            "audit web update versions",
         )
         _, reads = server.client.json(
             "GET", f"{server.https_url}/v1/audit?action=read&q=kv%2Fapp%2Fdatabase"
         )
         require(
             any(e["source"] == "web" and e["detail"] == "version=1" for e in reads["events"])
-            and any(e["source"] == "api" and e["detail"] == "version=3" for e in reads["events"]),
-            "audit read versions for web and API",
+            and any(e["source"] == "web" and e["detail"] == "version=3" for e in reads["events"]),
+            "audit web read versions",
         )
         print("PASS: filter secret CRUD audit events")
         _, audit = server.client.json("GET", f"{server.https_url}/v1/audit")
         require(
             all(
                 secret not in str(audit)
-                for secret in ("db-password", "rotated-password", "api-password")
+                for secret in ("db-password", "rotated-password", "latest-password", "stale-password")
             ),
             "secret leaked into audit",
         )
         _, deleted = server.client.json("GET", f"{server.https_url}/v1/audit?action=delete")
         require(
-            any(e["source"] == "web" and e["detail"] == "version=3" for e in deleted["events"])
-            and any(e["source"] == "api" and e["detail"] == "version=3" for e in deleted["events"]),
-            "audit delete versions for web and API",
+            any(e["source"] == "web" and e["detail"] == "version=3" for e in deleted["events"]),
+            "audit deleted web version",
         )
         print("PASS: audit delete versions")
         anonymous = __import__("test_common").HttpClient()

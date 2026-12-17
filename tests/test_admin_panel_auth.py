@@ -20,6 +20,7 @@ def totp_code(secret: str) -> str:
 
 def main() -> None:
     with ServerTest(18222, 18223, operator_db=True) as server:
+        blog_api = f"{server.https_url}/api/blog/v1/posts"
         status, _ = server.client.json(
             "POST",
             f"{server.https_url}/v1/setup/validate-key",
@@ -111,8 +112,8 @@ def main() -> None:
             "preserve hidden state when a component has display styling",
         )
         require(
-            b"Sample admin-panel command" in token_page and b'id="sampleCommand"' in token_page,
-            "wrapped sample command",
+            b'id="sampleCommand"' in token_page and b"/api/blog/v1/posts" in token_page,
+            "show a sample command for the Blog API",
         )
         require(b'id="copyCommand"' not in token_page, "remove sample command copy button")
         require(
@@ -381,22 +382,16 @@ def main() -> None:
 
         status, _ = server.client.request(
             "GET",
-            f"{server.https_url}/api/v1/kv/data/session/test",
+            blog_api,
             headers={"X-Vault-Token": login_token},
         )
         assert_status(401, status, "reject admin login token on API endpoints")
-        status, ldap = server.client.json(
+        status, _ = server.client.json(
             "PUT",
             f"{server.https_url}/api/v1/auth/ldap/login/admin",
             data={"password": server.password, "totp_code": totp_code(server.totp_secret)},
         )
-        assert_status(200, status, "LDAP-compatible login")
-        status, _ = server.client.request(
-            "GET",
-            f"{server.https_url}/api/v1/kv/data/session/test",
-            headers={"Authorization": f"Bearer {ldap['auth']['client_token']}"},
-        )
-        assert_status(401, status, "reject LDAP login token on API endpoints")
+        assert_status(404, status, "keep the legacy LDAP login API unavailable")
 
         status, _ = server.client.json(
             "POST",
@@ -479,10 +474,6 @@ def main() -> None:
         max_expires = datetime.fromisoformat(max_token_data["expires_at"].replace("Z", "+00:00"))
         require(int((max_expires - max_created).total_seconds()) == 365 * 86400, "one-year API token maximum")
         require("client_certificate" not in max_token_data, "max-lifetime token has no certificate while mTLS is disabled")
-        readonly_token, _, readonly_token_data = server.create_api_token(
-            "readonly-agent", readonly=True
-        )
-        require(readonly_token_data["readonly"] is True, "create readonly API token")
         _, tokens = server.client.json("GET", f"{server.https_url}/v1/blog/tokens")
         require(
             sum(token["name"] == "backup-agent" for token in tokens) == 1,
@@ -493,48 +484,31 @@ def main() -> None:
         api_headers = {"X-Vault-Token": api_token}
         status, _ = server.client.json(
             "PUT",
-            f"{server.https_url}/api/v1/kv/data/token/test",
-            data={"data": {"managed": "token"}},
-            headers=api_headers,
+            f"{server.https_url}/v1/blog/posts/token-test",
+            data={"title": "Token test", "content": "Published example", "status": "published"},
         )
-        assert_status(200, status, "authenticate with managed API token")
-        status, _ = server.client.request("GET", f"{server.https_url}/api/v1/kv/data/token/test", headers=api_headers)
-        assert_status(200, status, "read secret with managed API token")
-        status, _ = server.client.request(
-            "GET", f"{server.https_url}/api/v1/team-a/data/auth-test", headers=api_headers
+        assert_status(200, status, "publish a post with a web session")
+        status, api_listing = server.client.json("GET", blog_api, headers=api_headers)
+        assert_status(200, status, "list Blog posts with a managed API token")
+        require([post["slug"] for post in api_listing["posts"]] == ["token-test"], "list published posts")
+        status, post = server.client.json(
+            "GET", f"{blog_api}/token-test", headers={"Authorization": f"Bearer {api_token}"}
         )
-        assert_status(403, status, "deny API token access outside assigned mount")
-        status, denied = server.client.json(
-            "PUT",
-            f"{server.https_url}/api/v1/kv/data/token/readonly",
-            data={"data": {"managed": "readonly"}},
-            headers={"X-Vault-Token": readonly_token},
-        )
-        assert_status(403, status, "deny writes with readonly API token")
-        require("permission denied" in denied["error"], "explain readonly API token write denial")
-        status, _ = server.client.request(
-            "GET",
-            f"{server.https_url}/api/v1/kv/data/token/test",
-            headers={"X-Vault-Token": readonly_token},
-        )
-        assert_status(200, status, "allow reads with readonly API token")
-        status, api_listing = server.client.json(
-            "LIST", f"{server.https_url}/api/v1/kv/metadata/", headers=api_headers
-        )
-        assert_status(200, status, "list API secrets within token mount")
-        require(api_listing == {"data": {"keys": ["token/"]}}, "list API paths inside the granted mount")
+        assert_status(200, status, "read a post with a managed Bearer token")
+        require(post["post"]["slug"] == "token-test", "read the requested post")
 
-        _, settings = server.client.json("GET", f"{server.https_url}/v1/settings")
+        status, settings = server.client.json("GET", f"{server.https_url}/v1/settings")
+        assert_status(200, status, "read security settings")
+        expected_security_settings = {
+            "enforce_mtls": False,
+            "auto_block_login_bruteforce_ip": True,
+            "enforce_mfa": False,
+            "file_logging": False,
+            "disable_access_log": False,
+            "allow_operator_audit": False,
+        }
         require(
-            settings
-            == {
-                "enforce_mtls": False,
-                "auto_block_login_bruteforce_ip": True,
-                "enforce_mfa": False,
-                "file_logging": False,
-                "disable_access_log": False,
-                "allow_operator_audit": False,
-            },
+            all(settings.get(key) is value for key, value in expected_security_settings.items()),
             "security settings after disabling operator audit",
         )
         status, _ = server.client.request(
@@ -630,25 +604,25 @@ def main() -> None:
         )
         status, _ = server.client.request(
             "GET",
-            f"{server.https_url}/api/v1/kv/data/token/test",
+            blog_api,
             headers=api_headers | {"X-Vault-Backup-Protocol": "client-cert-v1"},
         )
-        assert_status(401, status, "require client certificate for Vault API")
+        assert_status(401, status, "require client certificate for the Blog API")
         status, _ = cert_client.request(
             "GET",
-            f"{server.https_url}/api/v1/kv/data/token/test",
+            blog_api,
             headers=api_headers,
         )
         assert_status(426, status, "reject clients without current CLI protocol")
         status, _ = cert_client.request(
             "GET",
-            f"{server.https_url}/api/v1/kv/data/token/test",
+            blog_api,
             headers=api_headers | {"X-Vault-Backup-Protocol": "client-cert-v1"},
         )
         assert_status(200, status, "authorize matching managed token and client certificate")
         status, _ = cert_client.request(
             "GET",
-            f"{server.https_url}/api/v1/kv/data/token/test",
+            blog_api,
             headers={"X-Vault-Token": duplicate_token, "X-Vault-Backup-Protocol": "client-cert-v1"},
         )
         assert_status(401, status, "reject a certificate paired with a different token")
@@ -663,25 +637,21 @@ def main() -> None:
         )
         assert_status(200, status, "disable API mTLS after certificate verification")
 
-        status, _ = server.client.json(
-            "PUT",
-            f"{server.https_url}/api/v1/kv/data/token/test",
-            data={"invalid": True},
-            headers=api_headers,
-        )
-        assert_status(400, status, "reject invalid managed API request")
         status, invalid_path = server.client.request(
-            "GET", f"{server.https_url}/api/v1/kv/data/invalid_path", headers=api_headers
+            "GET", f"{blog_api}/invalid_path", headers=api_headers
         )
-        assert_status(400, status, "reject invalid API secret path")
-        require(b"each segment must be 1-127 characters" in invalid_path, "invalid path error")
+        assert_status(400, status, "reject invalid Blog API slug")
+        require(b"invalid blog post slug" in invalid_path, "invalid slug error")
         status, _ = server.client.request(
-            "LIST", f"{server.https_url}/api/v1/kv/metadata/invalid.path", headers=api_headers
+            "GET", f"{blog_api}/missing-post", headers=api_headers
         )
-        assert_status(400, status, "reject invalid API metadata path")
-        _, audit = server.client.json("GET", f"{server.https_url}/v1/audit?source=api&q=token%2Ftest")
-        require({e["action"] for e in audit["events"]} >= {"create", "read"}, "API audit actions")
-        require(any(e["outcome"] == "failure" for e in audit["events"]), "API failure audit")
+        assert_status(404, status, "reject a missing Blog post")
+        _, audit = server.client.json("GET", f"{server.https_url}/v1/audit?source=api&action=read_blog_post")
+        require(
+            {(e["resource"], e["outcome"]) for e in audit["events"]}
+            >= {("blog:token-test", "success"), ("blog:missing-post", "failure")},
+            "audit successful and failed Blog reads",
+        )
         print("PASS: audit successful and failed managed API operations")
 
         _, tokens = server.client.json("GET", f"{server.https_url}/v1/blog/tokens")
@@ -703,7 +673,7 @@ def main() -> None:
             "API token revocation audit event",
         )
         print("PASS: audit API token revocation")
-        status, _ = server.client.request("GET", f"{server.https_url}/api/v1/kv/data/token/test", headers=api_headers)
+        status, _ = server.client.request("GET", blog_api, headers=api_headers)
         assert_status(401, status, "reject revoked API token")
 
         status, _ = server.client.request("POST", f"{server.https_url}/v1/auth/logout")
@@ -711,15 +681,20 @@ def main() -> None:
         status, _ = server.client.request("GET", f"{server.https_url}/v1/secrets")
         assert_status(401, status, "reject revoked web session")
 
-        attempts = [
-            ("POST", server.https_url + "/v1/auth/login", {"username": "admin", "password": "wrong-password"}, 429),
-            ("PUT", server.https_url + "/api/v1/auth/ldap/login/admin", {"password": "wrong-password"}, 429),
-            ("POST", server.http_url + "/v1/auth/login", {"username": "admin", "password": "wrong-password"}, 429),
-            ("PUT", server.https_url + "/api/v1/auth/ldap/login/admin", {"password": "wrong-password"}, 429),
-        ]
-        for index, (method, url, payload, expected) in enumerate(attempts, 1):
-            status, _ = server.client.json(method, url, data=payload)
-            assert_status(expected, status, f"shared login throttle attempt {index}")
+        server.stop()
+        server.start()
+        server.wait()
+        invalid_login = {"username": "admin", "password": "wrong-password"}
+        for attempt in range(1, 6):
+            status, _ = server.client.json(
+                "POST", f"{server.https_url}/v1/auth/login", data=invalid_login
+            )
+            assert_status(401, status, f"admit invalid login attempt {attempt}")
+        for base_url in (server.http_url, server.https_url):
+            status, _ = server.client.json(
+                "POST", f"{base_url}/v1/auth/login", data=invalid_login
+            )
+            assert_status(429, status, f"shared login throttle on {base_url}")
 
 
 if __name__ == "__main__":

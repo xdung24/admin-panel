@@ -7,9 +7,13 @@ def main() -> None:
         server.setup()
         server.login()
         status, _ = server.client.request(
-            "GET", f"{server.https_url}/api/v1/kv/data/app/database"
+            "GET", f"{server.https_url}/api/blog/v1/posts"
         )
         assert_status(401, status, "reject cookie authentication on API endpoints")
+        status, _ = server.client.request(
+            "GET", f"{server.https_url}/api/v1/kv/data/app/database"
+        )
+        assert_status(404, status, "keep the global KV API unavailable")
 
 
 if __name__ == "__main__":

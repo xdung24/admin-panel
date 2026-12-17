@@ -22,6 +22,10 @@ storage, including a database backup/restore round trip:
 - `test_admin_panel_api.py`
 - `test_admin_panel_storage.py`
 
+The Records suite exercises versioned records through `/v1/secrets` with a
+web session. Managed-token API tests use the Blog and Projects routes; the
+legacy global KV and LDAP login endpoints are not exposed.
+
 Run the CRUD extension tests independently:
 
 ```bash

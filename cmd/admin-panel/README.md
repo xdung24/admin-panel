@@ -225,9 +225,7 @@ Creating an Operator generates a random 12-20 character temporary password
 shown only once in the admin dialog. Copy or record it before closing the
 dialog, then provide it to the Operator through a secure channel. The Operator
 must change this password after their first web login; access to other
-application features is blocked until the change is complete. LDAP-compatible
-login is unavailable until the temporary password has been changed through
-the web interface.
+application features is blocked until the change is complete.
 Admins can reset an existing Operator's password from `/operators.html`.
 Resetting revokes active sessions, shows a new 12-20 character temporary
 password once, and requires the Operator to change it at their next web login.
@@ -244,7 +242,7 @@ aliases resolve to the canonical ID and are never offered as separate choices.
 Recovery codes are shown once when TOTP is enabled. Users can generate and
 display a replacement set from their account page by confirming their password
 and second factor; this invalidates all previous recovery codes. Once enabled,
-web and LDAP-compatible logins require an authenticator code or an unused
+web logins require an authenticator code or an unused
 recovery code. TOTP secrets and recovery-code hashes are stored in the encrypted account
 database: the main database for Admin accounts, and the optional operator
 database for Operator accounts.
@@ -252,10 +250,9 @@ database for Operator accounts.
 Admins can enable **Enforce MFA for all users** in `/security.html`; it is
 disabled by default when no setting has been saved. Existing explicit settings
 are preserved across upgrades. Users without enrolled TOTP are restricted to their
-account page and MFA enrollment until setup is complete. LDAP-compatible login
-cannot issue a client token for an unenrolled account. Once enrolled, users
-must complete TOTP or recovery-code verification at every web and
-LDAP-compatible login. MFA cannot be disabled while enforcement is active.
+account page and MFA enrollment until setup is complete. Once enrolled, users
+must complete TOTP or recovery-code verification at every web login. MFA cannot
+be disabled while enforcement is active.
 
 Web session cookies last 30 minutes for accounts without TOTP and 8 hours
 after a successful TOTP or recovery-code login. The session duration is chosen
@@ -377,10 +374,9 @@ after their audit transaction commits. The writer batches up to 64 events or
 waits up to 2 ms to collect a batch. Its bounded queue applies backpressure
 rather than dropping audit events.
 
-Web and LDAP-compatible username/password endpoints apply a cryptographically
-random 3-5 second delay before credential verification for attempts admitted
-by their shared limit of five per ten minutes, applied to both the client IP
-and account. By default,
+Web username/password login applies a cryptographically random 3-5 second
+delay before credential verification for attempts admitted by the limit of
+five per ten minutes, applied to both the client IP and account. By default,
 forwarding headers are ignored. If the server is behind a reverse proxy,
 configure `--trusted-proxies` or `SERVER_TRUSTED_PROXIES` with the exact
 proxy IPs or CIDRs; only those peers may supply `X-Forwarded-For` or
@@ -388,7 +384,7 @@ proxy IPs or CIDRs; only those peers may supply `X-Forwarded-For` or
 
 The Security page also offers **Auto block login bruteforce IP**, disabled by
 default. When enabled, five failed logins from the same client IP within ten
-minutes create a permanent block shared by web and LDAP-compatible login.
+minutes create a permanent block on web login.
 Successful logins clear that IP's pending failure sequence. The **View blocked
 IPs** dialog lists permanent blocks; disabling the option stops enforcing them
 but does not remove stored blocks. Admins can unblock addresses from the dialog;
@@ -662,7 +658,8 @@ full CRUD at `/api/projects/v1/projects`; see the
 issue its tokens from `/projects.html`. They default to read-only, are scoped
 to Projects, and cannot authenticate Blog requests. Blog credentials cannot
 authenticate Projects requests. Web session cookies and login tokens are not
-valid API credentials.
+valid API credentials. The legacy global KV API and LDAP-compatible login API
+under `/api/v1/` are not exposed.
 
 The optional Blog application exposes published posts:
 
