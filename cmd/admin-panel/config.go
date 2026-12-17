@@ -68,7 +68,7 @@ func loadServerConfig(args []string) (serverConfig, error) {
 	config := serverConfig{}
 	flags.StringVar(&config.AppName, "app-name", envDefault("ADMIN_PANEL_APP_NAME", envDefault("SERVER_APP_NAME", "Admin Panel")), "display name used in the web admin")
 	flags.StringVar(&config.Addr, "https-addr", envDefault("SERVER_HTTPS_ADDR", "127.0.0.1:9200"), "HTTPS server address")
-	flags.StringVar(&config.HTTPAddr, "http-addr", envDefault("SERVER_HTTP_ADDR", "127.0.0.1:9201"), "HTTP server address (disabled by default)")
+	flags.StringVar(&config.HTTPAddr, "http-addr", envDefault("SERVER_HTTP_ADDR", ""), "HTTP server address (disabled by default)")
 	flags.StringVar(&config.DBPath, "db", envDefault("SERVER_DB", "vault.db"), "path to database file")
 	flags.StringVar(&config.DataDir, "data-dir", envDefault("SERVER_DATA_DIR", ""), "directory containing server state files")
 	flags.StringVar(&config.BackupDir, "backup-dir", envDefault("SERVER_BACKUP_DIR", ""), "directory for scheduled server backups")

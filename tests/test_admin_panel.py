@@ -5,6 +5,7 @@ import subprocess
 TEST_DIR = Path(__file__).resolve().parent
 TESTS = [
     "test_admin_panel_health.py",
+    "test_admin_panel_projects.py",
     "test_admin_panel_auth.py",
     "test_admin_panel_secrets.py",
     "test_admin_panel_api.py",

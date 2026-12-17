@@ -129,6 +129,26 @@ func TestLoadServerConfigReportsHelpRequest(t *testing.T) {
 	}
 }
 
+func TestLoadServerConfigHTTPRequiresExplicitOptIn(t *testing.T) {
+	unsetServerConfigEnvironment(t)
+	t.Setenv("SERVER_DB_PASSWORD", "valid-password")
+	config, err := loadServerConfig([]string{"--env-file="})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if config.HTTPAddr != "" {
+		t.Fatalf("HTTP unexpectedly enabled by default on %q", config.HTTPAddr)
+	}
+	t.Setenv("SERVER_HTTP_ADDR", "127.0.0.1:9201")
+	config, err = loadServerConfig([]string{"--env-file="})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if config.HTTPAddr != "127.0.0.1:9201" {
+		t.Fatalf("explicit HTTP listener = %q", config.HTTPAddr)
+	}
+}
+
 func TestLoadServerConfigAppliesAndValidatesAppName(t *testing.T) {
 	unsetServerConfigEnvironment(t)
 	t.Setenv("SERVER_DB_PASSWORD", "valid-password")

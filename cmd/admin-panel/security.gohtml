@@ -20,8 +20,9 @@
         </svg>
       </button>
       <div id="app-nav-links" class="app-nav-links">
-        {{if .IsAdmin}}<a class="button button-outline" href="/mounts.html">Engines</a>{{end}}
-        <a class="button button-outline" href="/secrets.html">Secrets</a>
+        <a class="button button-outline" href="/projects.html">Projects</a>
+        {{if .IsAdmin}}<a class="button button-outline" href="/applications.html">Applications</a>{{end}}
+        <a class="button button-outline" href="/records.html">Records</a>
         {{if .HasBlog}}<a class="button button-outline" href="/blog.html">Blog</a>{{end}}
         <a class="button button-outline" href="/audits.html">Audit</a>
         {{if and .IsAdmin .HasOperators}}<a class="button button-outline" href="/operators.html">Operators</a>{{end}}
@@ -67,7 +68,7 @@
         <input id="allowOperatorAudit" type="checkbox">
         Allow Operator to audit
       </label>
-      <p class="muted">When enabled, Operators can view audit events within their assigned engines. This is disabled by default.</p>
+      <p class="muted">When enabled, Operators can view audit events within their assigned applications. This is disabled by default.</p>
       {{end}}
       <label class="setting-option">
         <input id="autoBlockLoginBruteforceIP" type="checkbox">

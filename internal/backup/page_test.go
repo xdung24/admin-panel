@@ -13,7 +13,7 @@ func TestRenderPageIncludesAvailableAdminNavigation(t *testing.T) {
 	}
 
 	for _, marker := range []string{
-		`href="/mounts.html"`,
+		`href="/applications.html"`,
 		`href="/operators.html"`,
 		`href="/backup.html"`,
 		`href="/security.html"`,

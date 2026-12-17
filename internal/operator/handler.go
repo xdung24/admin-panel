@@ -55,6 +55,9 @@ func (h *Handler) normalizeSecretMounts(mounts []string) ([]string, error) {
 	if h.deps.ValidMount == nil {
 		return nil, fmt.Errorf("secret mount validation is unavailable")
 	}
+	if len(mounts) == 0 {
+		return []string{}, nil
+	}
 	return NormalizeSecretMounts(mounts, h.deps.ValidMount)
 }
 

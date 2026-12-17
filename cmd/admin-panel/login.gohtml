@@ -33,7 +33,7 @@
 <body class="auth-page">
 <main class="panel auth-card">
     <h1 class="brand"><a href="/">{{appName}}</a></h1>
-    <p class="muted">Sign in to manage secrets and API tokens.</p>
+    <p class="muted">Sign in to your protected administration workspace.</p>
     {{if .AutoBlockLoginIPEnabled}}<p class="notice" role="note">Failed sign-in attempts are recorded with your IP address. Repeated failed attempts may result in this IP being blocked from signing in.</p>{{end}}
     <div id="error" class="notice" role="alert"></div>
     <form id="loginForm">
@@ -95,7 +95,7 @@ form.addEventListener('submit', async event => {
       location.assign('/account.html?mfa=required');
       return;
     }
-    location.assign('/secrets.html');
+    location.assign('/projects.html');
   } catch (error) {
     errorBox.textContent = error.message;
   } finally {

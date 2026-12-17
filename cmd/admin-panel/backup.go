@@ -189,6 +189,10 @@ func (s *server) reopenDatabaseFiles() error {
 	if err != nil {
 		return fmt.Errorf("reopen application database: %w", err)
 	}
+	if err := initializeProjects(db); err != nil {
+		_ = db.Close()
+		return err
+	}
 	secretsDB, _, err := openDatabaseWithOptions(s.backupConfig.secretsDBPath, s.backupConfig.secretsKey, false)
 	if err != nil {
 		_ = db.Close()

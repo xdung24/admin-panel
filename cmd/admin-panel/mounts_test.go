@@ -48,7 +48,7 @@ func TestMountsPageCreatesEnginesInDialog(t *testing.T) {
 		`<dialog id="createEngineDialog"`,
 		`id="enginePath"`,
 		`createEngineDialog.showModal()`,
-		`<th>Engine</th><th>Secrets</th><th>Status</th><th>Actions</th>`,
+		`<th>Application</th><th>Records</th><th>Status</th><th>Actions</th>`,
 		`mount.secret_count`,
 		`<tbody id="mountList"`,
 	} {

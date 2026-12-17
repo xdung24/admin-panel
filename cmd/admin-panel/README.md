@@ -1,13 +1,65 @@
 # admin-panel
 
-`admin-panel` is a reusable SQLite-backed administration template with a
-Vault-compatible secret API. HTTPS is the default transport. Application data
+`admin-panel` is a full-stack CRUD administration template with a ready-to-use
+Projects extension, owner-scoped RBAC, and application-specific APIs. Its
+frontend is embedded HTML, CSS, and vanilla JavaScript. HTTPS is the default transport. Application data
 and secret values are stored in separate SQLCipher databases, each with its own
 random key protected by the configured database password. Existing plaintext
 SQLite application databases are rejected unless explicitly allowed with the
 plaintext opt-in; that mode is insecure. This version does not migrate secrets
 from an older application database that still contains a `secrets` table.
 Existing single-value secrets databases are migrated to version 1 at startup.
+
+## CRUD workspace and extension starter
+
+After setup and login, `/` opens the Projects workspace at `/projects.html`.
+Admins manage all projects; Operators can create, list, read, update, and delete
+only their own. Operator accounts may have no generic application grants for
+Projects-only access. Enable Operators during setup to create these accounts.
+MFA remains optional by default and existing explicit enforcement settings are
+preserved.
+
+Projects demonstrates an actual database table in the encrypted main database,
+embedded schema initialization, strict server-side validation, responsive
+self-contained UI, web-session and managed-token HTTP endpoints, ownership
+filters in SQL, version-conflict protection, and metadata-only audit records.
+Read the [extension development guide](../../internal/projects/README.md) for
+the file map, permission matrix, request/response contract, and copying steps.
+
+The generic encrypted store is presented as **Applications** (namespaces) and
+**Records** (versioned JSON). `/applications.html`, `/records.html`, and
+`/record.html` are the current page names; `/mounts.html`, `/secrets.html`, and
+`/secret.html` remain aliases. Storage filenames, API paths, cookie/header
+names, existing data, and Blog storage are unchanged. Creating a namespace
+does not generate a typed CRUD extension; Projects is the source-code example
+for that.
+
+## Code layout
+
+The command remains one Go `main` package, organized by responsibility:
+
+| File | Responsibility |
+| --- | --- |
+| `main.go` | Load configuration and enter the server lifecycle. |
+| `startup.go` | Compose databases and extensions, configure listeners and TLS, and shut down gracefully. |
+| `server.go` | Shared server state, session data, and runtime constants. |
+| `routes.go` | Register HTTP routes; middleware is applied by startup. |
+| `setup.go` | First-run setup, extension selection, and setup-window checks. |
+| `auth.go` | Login, logout, session inspection, login throttling, and authorization helpers. |
+| `proxy.go` | Resolve client IPs and HTTPS status using configured trusted proxies. |
+| `pages.go` | Embed assets and templates, render pages, and enforce page access. |
+| `health.go` | Database-aware readiness and process liveness handlers. |
+| `responses.go`, `encryption.go` | Shared JSON responses and application encryption helpers. |
+| `api_tokens.go` | Managed application token creation, listing, and revocation. |
+| `projects.go` | Projects schema, authentication, and page adapters for `internal/projects`. |
+| `secrets.go`, `secret_api.go` | Web secret handlers and Vault-compatible handlers, respectively. |
+| `audit.go` | Audit recording adapters, scoped queries, and audit HTTP handlers. |
+
+Related files such as `sessions.go`, `database.go`, and `middleware*.go` retain
+their existing responsibilities. Encapsulated features live under `internal/`;
+command-level adapters connect those packages to server-owned authentication,
+audit, and persistence dependencies. Internal packages must not import the
+command package.
 
 ## Requirements
 
@@ -41,9 +93,10 @@ Linux, the directory is restricted to mode `0700`, and both files to `0600`.
 Windows startup restricts access using `icacls`. Keep the local CA private
 key in its CA root directory protected.
 
-The startup scripts use `scripts/data/vault.db` and `scripts/data/vault-secrets.db`,
-with backups under `scripts/backup/`, and explicitly enable local HTTP on port
-9201 alongside HTTPS on port 9200. Set `SERVER_DB_PASSWORD` to override the
+The startup scripts retain `scripts/data/vault.db` and `scripts/data/vault-secrets.db`
+for compatibility, with backups under `scripts/backup/`. They start HTTPS on
+port 9200 only. Set `SERVER_HTTP_ADDR=127.0.0.1:9201` to explicitly enable local
+HTTP when needed; otherwise leave it unset. Set `SERVER_DB_PASSWORD` to override the
 development-only default password `local-development-password`. A setup key is
 generated only until the first account is created.
 
@@ -87,7 +140,7 @@ Admin accounts retain unrestricted web access. Admins assign one or more
 existing engines when creating an Operator and can change them later from
 `/operators.html`. Existing Operators are migrated with no engine grants and need
 an Admin to assign them before they can access secrets. Each account can have
-up to 100 exact engine grants. A grant covers every secret path in that engine
+up to 100 exact engine grants, or none for Projects-only access. A grant covers every secret path in that engine
 and does not grant access to similarly named engines. Operators with no
 configured engines cannot access secrets.
 
@@ -603,8 +656,15 @@ Recommended deployment controls:
 
 ## API authentication
 
-The admin core has no external data API. Enabled applications define their own
-API roots and credentials. The Blog application exposes published posts:
+Each application defines its own API roots and credentials. Projects exposes
+full CRUD at `/api/projects/v1/projects`; see the
+[Projects contract](../../internal/projects/README.md#http-contract). Admins
+issue its tokens from `/projects.html`. They default to read-only, are scoped
+to Projects, and cannot authenticate Blog requests. Blog credentials cannot
+authenticate Projects requests. Web session cookies and login tokens are not
+valid API credentials.
+
+The optional Blog application exposes published posts:
 
 ```bash
 # List published posts
@@ -624,17 +684,17 @@ curl --cacert /path/to/ca.pem -H 'X-Vault-Token: MANAGED_API_TOKEN' \
   https://localhost:9200/api/blog/v1/sitemap.xml
 ```
 
-Blog tokens cannot access the generic Secrets application, and credentials for a
+Blog tokens cannot access generic Records, and credentials for a
 future extension must be issued from that extension's own token page. Web routes
 such as `/`, `/v1/setup`, `/v1/auth/login`, and `/v1/secrets/...` use an
 HttpOnly session cookie.
 
-Admins manage engines through `/mounts.html` or the `/v1/mounts` management
+Admins manage application namespaces through `/applications.html` or the `/v1/mounts` management
 endpoints. `GET /v1/mounts` returns engines available to the current web user;
 the managed list and create, soft-delete, and restore operations are
 administrator-only.
 
-Open `/secrets.html` to browse secrets grouped by their first two path segments within the selected mount. Each group is paginated independently, and selecting a secret opens it in the editor at `/secret.html`. The editor shows the current version and a version selector; older versions are read-only, while selecting the current version enables editing. The editor breadcrumb links back to each ancestor path; nested paths open a filtered secret list.
+Open `/records.html` to browse versioned records grouped by their first two path segments within the selected application namespace. Each group is paginated independently, and selecting a record opens it in the editor at `/record.html`. The editor shows the current version and a version selector; older versions are read-only, while selecting the current version enables editing. The editor breadcrumb links back to each ancestor path; nested paths open a filtered record list.
 Secret path segments and mount-name segments are 1–127 characters and may contain only ASCII letters, digits, and hyphens. Underscores and dots are rejected. Secret paths are unique within each mount.
 
 Blog edits create monotonically increasing encrypted secret versions. Prior
@@ -645,6 +705,12 @@ returns only the current published version.
 ## Audit log
 
 Authenticated administrators can open `/audits.html` to search and filter successful and failed login events, secret list/read/create/update/delete activity from both the web panel and managed-token `/api/...` endpoints, and managed API token creation/revocation. Operators can use the same page only when **Allow Operator to audit** is enabled, and results are limited to their assigned engines. Token audit events contain token record IDs, never raw token values. API token identities are recorded as truncated SHA-256 fingerprints. Filters cover text, actor, source, action, outcome, and date range. The backing `/v1/audit` endpoint uses the web session cookie and is limited to 500 events per response.
+
+Project CRUD events are recorded as `project_list`, `project_read`,
+`project_create`, `project_update`, and `project_delete`, including failures.
+They contain record IDs and outcomes, never record names, descriptions, or
+request bodies. The existing engine-scoped Operator audit view is unchanged;
+Admins can inspect all project audit metadata.
 
 ## Test
 

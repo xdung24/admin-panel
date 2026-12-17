@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Projects - {{.AppName}}</title>
+  <style>
+    :root {
+      --background: #f7f9fc; --surface: #fff; --text: #263238; --muted: #66727f;
+      --primary: #4b3f92; --border: #d9e0ea; --danger: #b83250; --success: #26734d;
+      --space: 1rem; --radius: .6rem;
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; background: var(--background); color: var(--text); font: 16px/1.5 system-ui, sans-serif; }
+    a { color: var(--primary); }
+    button, input, select, textarea { font: inherit; }
+    button, .button { border: 1px solid var(--primary); border-radius: .35rem; padding: .55rem .85rem; background: var(--primary); color: white; cursor: pointer; text-decoration: none; }
+    button.secondary, .button.secondary { background: var(--surface); color: var(--primary); }
+    button.danger { background: var(--surface); border-color: var(--danger); color: var(--danger); }
+    button:disabled { opacity: .55; cursor: wait; }
+    :focus-visible { outline: 3px solid var(--primary); outline-offset: 3px; }
+    .shell { max-width: 1200px; margin: auto; padding: 2rem; }
+    header { display: flex; align-items: center; justify-content: space-between; gap: var(--space); border-bottom: 1px solid var(--border); padding-bottom: 1.5rem; }
+    .brand { font-size: 1.4rem; font-weight: 700; text-decoration: none; }
+    nav, .actions { display: flex; gap: .6rem; flex-wrap: wrap; align-items: center; }
+    nav a { font-size: .9rem; }
+    .hero { padding: 2rem 0 1rem; }
+    .eyebrow { color: var(--primary); text-transform: uppercase; letter-spacing: .1em; font-size: .75rem; font-weight: 700; }
+    h1 { font-size: 2.2rem; margin: .4rem 0; } h2 { font-size: 1.2rem; margin-top: 0; }
+    p { margin: .5rem 0 1rem; }
+    .muted, small { color: var(--muted); }
+    .workspace { display: grid; grid-template-columns: minmax(0, 2fr) minmax(270px, 1fr); gap: 1.5rem; align-items: start; }
+    .panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 1.5rem; margin-bottom: 1.5rem; }
+    .heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space); }
+    .heading h2 { margin: 0; }
+    label { display: block; font-size: .9rem; font-weight: 600; margin: 1rem 0 .35rem; }
+    input, select, textarea { width: 100%; padding: .65rem; border: 1px solid var(--border); border-radius: .35rem; color: var(--text); background: var(--surface); }
+    textarea { min-height: 120px; resize: vertical; }
+    input[type="checkbox"] { width: auto; }
+    .form-actions { margin-top: 1rem; }
+    .table-wrap { overflow-x: auto; margin: 1rem 0; }
+    table { width: 100%; border-collapse: collapse; text-align: left; }
+    th { color: var(--muted); font-size: .8rem; }
+    th, td { padding: .8rem .5rem; border-bottom: 1px solid var(--border); vertical-align: top; overflow-wrap: anywhere; }
+    td button { font-size: .8rem; padding: .35rem .5rem; }
+    .badge { display: inline-block; border-radius: 2rem; padding: .15rem .6rem; font-size: .8rem; background: #f0eef9; color: var(--primary); }
+    #message { border-left: 4px solid var(--danger); color: var(--danger); padding: .8rem; background: var(--surface); margin-bottom: 1rem; }
+    #message.success { border-color: var(--success); color: var(--success); }
+    code { overflow-wrap: anywhere; }
+    #credentialPanel { border: 1px solid var(--border); padding: var(--space); margin: var(--space) 0; }
+    #credentialPanel textarea { min-height: 75px; font-family: monospace; }
+    summary { cursor: pointer; font-weight: 600; }
+    .skip { position: absolute; top: -100px; } .skip:focus { top: 0; background: white; padding: var(--space); }
+    @media (max-width: 850px) { header { align-items: start; flex-direction: column; } .workspace { grid-template-columns: 1fr; } }
+    @media (max-width: 480px) { .shell { padding: 1rem; } .panel { padding: 1rem; } h1 { font-size: 1.8rem; } }
+  </style>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<div class="shell">
+  <header>
+    <a class="brand" href="/">{{.AppName}}</a>
+    <nav aria-label="Administration">
+      <a href="/projects.html" aria-current="page">Projects</a>
+      {{if .IsAdmin}}<a href="/applications.html">Applications</a>{{end}}
+      <a href="/records.html">Records</a>
+      {{if .HasBlog}}{{if .IsAdmin}}<a href="/blog.html">Blog</a>{{end}}{{end}}
+      {{if or .IsAdmin .AllowOperatorAudit}}<a href="/audits.html">Audit</a>{{end}}
+      {{if .IsAdmin}}{{if .HasOperators}}<a href="/operators.html">Operators</a>{{end}}{{if .HasBackup}}<a href="/backup.html">Backup</a>{{end}}<a href="/security.html">Security</a>{{end}}
+      <a href="/account.html">Account</a>
+      <button id="logout" class="secondary" type="button">Sign out</button>
+    </nav>
+  </header>
+  <main id="content">
+    <section class="hero" aria-labelledby="title">
+      <span class="eyebrow">Your protected workspace</span>
+      <h1 id="title">Projects</h1>
+      <p class="muted">A working CRUD extension you can adapt to your next application.</p>
+      <p><span class="badge">Encrypted by default</span> <span class="badge">{{if .IsAdmin}}Administrator access{{else}}Owner-only access{{end}}</span></p>
+    </section>
+    <div id="message" role="status" aria-live="polite" hidden></div>
+    <div class="workspace">
+      <section class="panel" aria-labelledby="listTitle">
+        <div class="heading"><h2 id="listTitle">{{if .IsAdmin}}All projects{{else}}My projects{{end}}</h2><button id="refresh" class="secondary" type="button">Refresh</button></div>
+        <p class="muted">{{if .IsAdmin}}Manage projects across the workspace. Each record retains its original owner.{{else}}Only projects you create are visible to you. Administrators can manage all records.{{end}}</p>
+        <div class="table-wrap">
+          <table>
+            <caption class="muted">Select Edit to view details or update a project.</caption>
+            <thead><tr><th scope="col">Name</th><th scope="col">Status</th><th scope="col">Owner</th><th scope="col">Updated</th><th scope="col">Actions</th></tr></thead>
+            <tbody id="projects"></tbody>
+          </table>
+        </div>
+        <p id="empty" hidden>No projects yet. Create your first project using the form.</p>
+        <div class="actions"><button id="previous" class="secondary" type="button">Previous</button><span id="pagination"></span><button id="next" class="secondary" type="button">Next</button></div>
+      </section>
+      <aside class="panel" aria-labelledby="editorTitle">
+        <h2 id="editorTitle">Create project</h2>
+        <p class="muted">Changes are validated on the server. Version checks prevent accidental overwrites.</p>
+        <form id="projectForm">
+          <label for="name">Name</label><input id="name" maxlength="120" required autocomplete="off">
+          <label for="description">Description</label><textarea id="description" maxlength="4000"></textarea>
+          <label for="status">Status</label><select id="status"><option value="planned">Planned</option><option value="active">Active</option><option value="completed">Completed</option></select>
+          <div class="actions form-actions"><button id="save" type="submit">Create project</button><button id="resetProject" class="secondary" type="button">Clear</button></div>
+        </form>
+      </aside>
+    </div>
+    {{if .IsAdmin}}
+    <section class="panel" aria-label="Projects API credentials">
+      <details id="apiDetails">
+        <summary>Projects API tokens</summary>
+        <p class="muted">Admin-created credentials are restricted to Projects. Read/write tokens can manage all projects; read-only tokens cannot change records. Web login tokens are not API credentials.</p>
+        <form id="tokenForm">
+          <label for="tokenName">Token name</label><input id="tokenName" maxlength="128" required autocomplete="off">
+          <label for="tokenDays">Lifetime in days</label><input id="tokenDays" type="number" min="1" max="365" value="30" required>
+          <label><input id="tokenReadonly" type="checkbox" checked> Read-only</label>
+          <button id="createToken" type="submit">Create token</button>
+        </form>
+        <div id="credentialPanel" hidden>
+          <p>Save these credentials securely. They are shown only once and are cleared when dismissed.</p>
+          <label for="tokenValue">API token</label><textarea id="tokenValue" readonly spellcheck="false"></textarea>
+          <div id="certificateDownloads" class="actions"></div>
+          <button id="dismissCredentials" class="secondary" type="button">Dismiss credentials</button>
+        </div>
+        <p>Use <code>Authorization: Bearer TOKEN</code> with <code>/api/projects/v1/projects</code>. When mTLS is enforced, also supply the issued certificate/key and <code>X-Vault-Backup-Protocol: client-cert-v1</code>.</p>
+        <ul id="tokens"></ul>
+      </details>
+    </section>
+    {{end}}
+  </main>
+</div>
+<script>
+const message = document.getElementById('message');
+const form = document.getElementById('projectForm');
+const save = document.getElementById('save');
+const displayTimezone = {{.Timezone}};
+let editing = null;
+let offset = 0;
+const limit = 20;
+function notify(text, error = false) {
+  message.hidden = false;
+  message.className = error ? '' : 'success';
+  message.setAttribute('role', error ? 'alert' : 'status');
+  message.textContent = text;
+}
+async function request(url, options = {}) {
+  const response = await fetch(url, {credentials: 'same-origin', ...options});
+  if (response.status === 401) {
+    location.assign('/login.html');
+    throw new Error('Your session expired. Sign in again.');
+  }
+  if (response.status === 204) return null;
+  const body = await response.json();
+  if (!response.ok) throw new Error(body.error || 'Request failed. Please retry.');
+  return body;
+}
+function jsonOptions(method, body) {
+  return {method, headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)};
+}
+function resetEditor() {
+  editing = null;
+  form.reset();
+  document.getElementById('editorTitle').textContent = 'Create project';
+  save.textContent = 'Create project';
+}
+function setEditorBusy(busy) {
+  form.setAttribute('aria-busy', String(busy));
+  for (const control of form.elements) control.disabled = busy;
+}
+async function refresh() {
+  const list = document.getElementById('projects');
+  list.setAttribute('aria-busy', 'true');
+  try {
+    const result = await request(`/v1/projects?limit=${limit}&offset=${offset}`);
+    list.replaceChildren();
+    for (const project of result.items) {
+      const row = list.insertRow();
+      for (const value of [project.name, project.status, project.owner, new Date(project.updated_at * 1000).toLocaleString(undefined, {timeZone: displayTimezone})]) row.insertCell().textContent = value;
+      const actions = row.insertCell();
+      const edit = document.createElement('button');
+      edit.type = 'button'; edit.className = 'secondary'; edit.textContent = 'Edit';
+      edit.setAttribute('aria-label', `Edit ${project.name}`);
+      edit.addEventListener('click', async () => {
+        if (save.disabled) return;
+        setEditorBusy(true);
+        try {
+          editing = await request(`/v1/projects/${project.id}`);
+          document.getElementById('name').value = editing.name;
+          document.getElementById('description').value = editing.description;
+          document.getElementById('status').value = editing.status;
+          document.getElementById('editorTitle').textContent = 'Edit project';
+          save.textContent = 'Save changes';
+        } catch (error) { notify(error.message, true); return; }
+        finally { setEditorBusy(false); }
+        document.getElementById('name').focus();
+      });
+      const remove = document.createElement('button');
+      remove.type = 'button'; remove.className = 'danger'; remove.textContent = 'Delete';
+      remove.setAttribute('aria-label', `Delete ${project.name}`);
+      remove.addEventListener('click', async () => {
+        if (!confirm(`Permanently delete "${project.name}"?`)) return;
+        remove.disabled = true;
+        try {
+          await request(`/v1/projects/${project.id}?version=${project.version}`, {method: 'DELETE'});
+          if (editing && editing.id === project.id) resetEditor();
+          notify('Project deleted.');
+          offset = 0;
+          await refresh();
+        } catch (error) { notify(error.message, true); }
+        finally { remove.disabled = false; }
+      });
+      actions.className = 'actions'; actions.append(edit, remove);
+    }
+    document.getElementById('empty').hidden = result.items.length !== 0;
+    document.getElementById('previous').disabled = offset === 0;
+    document.getElementById('next').disabled = result.items.length < limit;
+    document.getElementById('pagination').textContent = `Page ${offset / limit + 1}`;
+  } finally { list.setAttribute('aria-busy', 'false'); }
+}
+form.addEventListener('submit', async event => {
+  event.preventDefault();
+  if (save.disabled) return;
+  setEditorBusy(true);
+  try {
+    const input = {name: document.getElementById('name').value, description: document.getElementById('description').value, status: document.getElementById('status').value};
+    if (editing) input.version = editing.version;
+    await request(editing ? `/v1/projects/${editing.id}` : '/v1/projects', jsonOptions(editing ? 'PUT' : 'POST', input));
+    resetEditor(); offset = 0;
+    notify('Project saved.');
+    await refresh();
+  } catch (error) { notify(error.message, true); }
+  finally { setEditorBusy(false); }
+});
+document.getElementById('resetProject').addEventListener('click', resetEditor);
+document.getElementById('refresh').addEventListener('click', () => refresh().catch(error => notify(error.message, true)));
+document.getElementById('previous').addEventListener('click', () => { offset = Math.max(0, offset - limit); refresh().catch(error => notify(error.message, true)); });
+document.getElementById('next').addEventListener('click', () => { offset += limit; refresh().catch(error => notify(error.message, true)); });
+document.getElementById('logout').addEventListener('click', async () => {
+  try { await request('/v1/auth/logout', {method: 'POST'}); location.assign('/login.html'); }
+  catch (error) { notify(error.message, true); }
+});
+const tokenForm = document.getElementById('tokenForm');
+if (tokenForm) {
+  function clearCredentials() {
+    document.getElementById('tokenValue').value = '';
+    document.getElementById('certificateDownloads').replaceChildren();
+    document.getElementById('credentialPanel').hidden = true;
+  }
+  async function loadTokens() {
+    const tokens = await request('/v1/projects/tokens');
+    const list = document.getElementById('tokens');
+    list.replaceChildren();
+    for (const token of tokens) {
+      const item = document.createElement('li');
+      const label = document.createElement('span');
+      label.textContent = `${token.name} - ${token.readonly ? 'read-only' : 'read/write'} - expires ${new Date(token.expires_at).toLocaleDateString(undefined, {timeZone: displayTimezone})}${token.revoked ? ' (revoked)' : ''} `;
+      item.append(label);
+      if (!token.revoked) {
+        const revoke = document.createElement('button');
+        revoke.type = 'button'; revoke.className = 'danger'; revoke.textContent = 'Revoke';
+        revoke.addEventListener('click', async () => {
+          if (!confirm(`Revoke token "${token.name}"?`)) return;
+          try { await request(`/v1/projects/tokens/${token.id}`, {method: 'DELETE'}); await loadTokens(); }
+          catch (error) { notify(error.message, true); }
+        });
+        item.append(revoke);
+      }
+      list.append(item);
+    }
+  }
+  tokenForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    const button = document.getElementById('createToken');
+    if (button.disabled) return;
+    if (!document.getElementById('credentialPanel').hidden && !confirm('Replace the currently displayed credentials? Save them first.')) return;
+    button.disabled = true;
+    clearCredentials();
+    try {
+      const credentials = await request('/v1/projects/tokens', jsonOptions('POST', {name: document.getElementById('tokenName').value, expires_in_days: Number(document.getElementById('tokenDays').value), readonly: document.getElementById('tokenReadonly').checked}));
+      document.getElementById('tokenValue').value = credentials.token;
+      for (const [filename, value] of [['client-cert.pem', credentials.client_certificate], ['client-key.pem', credentials.client_private_key]]) {
+        if (!value) continue;
+        const download = document.createElement('button');
+        download.type = 'button'; download.className = 'secondary'; download.textContent = `Download ${filename}`;
+        download.addEventListener('click', () => {
+          const url = URL.createObjectURL(new Blob([value], {type: 'application/x-pem-file'}));
+          const link = document.createElement('a'); link.href = url; link.download = filename; link.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+        });
+        document.getElementById('certificateDownloads').append(download);
+      }
+      document.getElementById('credentialPanel').hidden = false;
+      document.getElementById('tokenValue').focus();
+      await loadTokens();
+    } catch (error) { notify(error.message, true); }
+    finally { button.disabled = false; }
+  });
+  document.getElementById('dismissCredentials').addEventListener('click', clearCredentials);
+  window.addEventListener('beforeunload', event => {
+    if (!document.getElementById('credentialPanel').hidden) { event.preventDefault(); event.returnValue = ''; }
+  });
+  document.getElementById('apiDetails').addEventListener('toggle', event => {
+    if (event.target.open) loadTokens().catch(error => notify(error.message, true));
+  });
+}
+refresh().catch(error => notify(error.message, true));
+</script>
+</body>
+</html>

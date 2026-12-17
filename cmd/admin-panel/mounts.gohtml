@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Engines - {{appName}}</title>
+  <title>Applications - {{appName}}</title>
   <link rel="stylesheet" href="/normalize.css">
   <link rel="stylesheet" href="/miligram.css">
   <link rel="stylesheet" href="/admin.css">
@@ -19,8 +19,9 @@
         </svg>
       </button>
       <div id="app-nav-links" class="app-nav-links">
-        {{if .IsAdmin}}<a class="button" aria-current="page" href="/mounts.html">Engines</a>{{end}}
-        <a class="button button-outline" href="/secrets.html">Secrets</a>
+        <a class="button button-outline" href="/projects.html">Projects</a>
+        {{if .IsAdmin}}<a class="button" aria-current="page" href="/applications.html">Applications</a>{{end}}
+        <a class="button button-outline" href="/records.html">Records</a>
         {{if .HasBlog}}<a class="button button-outline" href="/blog.html">Blog</a>{{end}}
         <a class="button button-outline" href="/audits.html">Audit</a>
         {{if and .IsAdmin .HasOperators}}<a class="button button-outline" href="/operators.html">Operators</a>{{end}}
@@ -33,13 +34,13 @@
   <div id="error" class="notice" role="alert"></div>
   <section class="panel">
     <div class="token-page-header">
-      <h2 class="section-label">Engines</h2>
-      <button id="openCreateEngine" type="button">Create engine</button>
+      <h2 class="section-label">Applications</h2>
+      <button id="openCreateEngine" type="button">Create application</button>
     </div>
-    <p>Create engines to isolate secrets and grant API tokens and Operators access per engine. Engine paths may contain multiple segments. An engine cannot be an ancestor or descendant of another engine.</p>
+    <p>Create application namespaces to isolate encrypted records and grant Operators access per application. Namespaces may contain multiple segments, but cannot overlap. Custom CRUD features such as Projects manage their own schema and permissions.</p>
     <div class="table-wrap">
       <table>
-        <thead><tr><th>Engine</th><th>Secrets</th><th>Status</th><th>Actions</th></tr></thead>
+        <thead><tr><th>Application</th><th>Records</th><th>Status</th><th>Actions</th></tr></thead>
         <tbody id="mountList" aria-live="polite"></tbody>
       </table>
     </div>
@@ -48,14 +49,14 @@
 <dialog id="createEngineDialog" class="admin-dialog" aria-labelledby="createEngineTitle">
   <form id="createEngineForm">
     <div class="admin-dialog-heading">
-      <h2 id="createEngineTitle">Create engine</h2>
+      <h2 id="createEngineTitle">Create application</h2>
       <button id="closeCreateEngine" class="button button-outline" type="button" aria-label="Close dialog">Close</button>
     </div>
-    <label for="enginePath">Engine path</label>
+    <label for="enginePath">Application namespace</label>
     <input id="enginePath" name="name" required placeholder="apps/cma" autocomplete="off">
     <p id="createEngineError" class="notice" role="alert"></p>
     <div class="row-actions admin-dialog-actions">
-      <button id="submitCreateEngine" type="submit">Create engine</button>
+      <button id="submitCreateEngine" type="submit">Create application</button>
     </div>
   </form>
 </dialog>
@@ -100,8 +101,8 @@ async function refreshMounts() {
     button.textContent = mount.deleted ? 'Restore' : 'Delete';
     button.addEventListener('click', async () => {
       const confirmed = mount.deleted || await window.vaultConfirm(
-        `Delete engine ${mount.name}? Its secrets will be retained, and all token and Operator grants will be removed.`,
-        {title:'Delete engine', confirmButtonText:'Delete engine'}
+        `Delete application ${mount.name}? Its records will be retained, and all token and Operator grants will be removed.`,
+        {title:'Delete application', confirmButtonText:'Delete application'}
       );
       if (!confirmed) return;
       try {

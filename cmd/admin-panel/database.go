@@ -193,7 +193,7 @@ func initializeDatabase(db *sql.DB) error {
 	if _, err := db.Exec("DELETE FROM web_sessions WHERE expires_at <= ?", time.Now().Unix()); err != nil {
 		return fmt.Errorf("remove expired web sessions: %w", err)
 	}
-	return nil
+	return initializeProjects(db)
 }
 
 func initializeSecretsDatabase(db *sql.DB) error {

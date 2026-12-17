@@ -13,8 +13,9 @@ the scripts also work when invoked from another directory.
 | `install.sh` | Installs `mkcert` and `admin-panel` into the Go binary directory. | `bash scripts/install.sh` |
 | `start.sh` | Starts the local server using certificates and database files under `scripts/data/`. | `bash scripts/start.sh` |
 
-Both startup scripts explicitly enable HTTPS at `https://localhost:9200` and
-local HTTP at `http://localhost:9201`, with backups under `scripts/backup/`.
+Both startup scripts enable only HTTPS at `https://localhost:9200`, with backups
+under `scripts/backup/`. HTTP is off by default; explicitly set
+`SERVER_HTTP_ADDR=127.0.0.1:9201` to enable it for local development.
 They use `SERVER_DB_PASSWORD` when set, otherwise the development-only
 password `local-development-password`. Do not use this default in production.
 Linux startup restricts the certificate directory to `0700` and the certificate

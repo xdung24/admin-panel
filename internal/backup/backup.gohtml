@@ -19,8 +19,9 @@
         </svg>
       </button>
      <div id="app-nav-links" class="app-nav-links">
-        {{if .IsAdmin}}<a class="button button-outline" href="/mounts.html">Engines</a>{{end}}
-        <a class="button button-outline" href="/secrets.html">Secrets</a>
+        <a class="button button-outline" href="/projects.html">Projects</a>
+        {{if .IsAdmin}}<a class="button button-outline" href="/applications.html">Applications</a>{{end}}
+        <a class="button button-outline" href="/records.html">Records</a>
         {{if .HasBlog}}<a class="button button-outline" href="/blog.html">Blog</a>{{end}}
         <a class="button button-outline" href="/audits.html">Audit</a>
         {{if and .IsAdmin .HasOperators}}<a class="button button-outline" href="/operators.html">Operators</a>{{end}}
@@ -43,7 +44,7 @@
     <p class="muted">Last successful backup: <span id="lastServerBackup">None</span></p>
     <p id="s3Status" class="muted" role="status"></p>
     <table>
-      <thead><tr><th>Name</th><th>File size</th><th>Created</th><th>Operators</th><th>Secrets</th><th>API tokens</th><th>Actions</th></tr></thead>
+      <thead><tr><th>Name</th><th>File size</th><th>Created</th><th>Operators</th><th>Versioned records</th><th>API tokens</th><th>Actions</th></tr></thead>
       <tbody id="backups"></tbody>
     </table>
     <p id="backupsEmpty" class="muted" hidden>No server backups found.</p>

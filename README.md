@@ -1,5 +1,20 @@
 # Admin panel template
 
+A full-stack Go CRUD starter with embedded HTML/CSS/vanilla JavaScript,
+encrypted application storage, session authentication, optional MFA, RBAC,
+audit metadata, and backups. No Node tooling or frontend build is required.
+
+The included **Projects** extension demonstrates a database schema, validated
+CRUD, owner-scoped Operator access, Admin access, and application-scoped API
+tokens. Projects is the default workspace after login.
+
+- [Run and configure the application](cmd/admin-panel/README.md)
+- [Build your own CRUD extension](internal/projects/README.md)
+
+The generic encrypted store remains available as **Applications** and
+**Records**. Existing database names, stored data, and legacy URLs are retained;
+the presentation no longer assumes you are building a Vault server.
+
 ## Requirements
 
 - Go 1.26 or later

@@ -103,7 +103,7 @@ func (s *server) loadOrCreateManagedClientCA() error {
 	now := time.Now().UTC()
 	template := &x509.Certificate{
 		SerialNumber:          serial,
-		Subject:               pkix.Name{CommonName: "Vault Backup Managed Client CA"},
+		Subject:               pkix.Name{CommonName: "Admin Panel Managed Client CA"},
 		NotBefore:             now.Add(-5 * time.Minute),
 		NotAfter:              now.AddDate(10, 0, 0),
 		KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageCRLSign,
@@ -296,7 +296,7 @@ func (s *server) lookupActiveAPITokenForRequest(r *http.Request, token string, t
 	_, err := measureDBQueryNamed(r, "api_token_validation", func() (struct{}, error) {
 		return struct{}{}, s.db.QueryRow(
 			"SELECT id FROM api_tokens WHERE application = ? AND token_hash = ? AND revoked_at IS NULL AND expires_at >= ?",
-			blogApplication,
+			tokenApplicationForRequest(r),
 			hex.EncodeToString(hash[:]),
 			time.Now().Unix(),
 		).Scan(tokenID)
@@ -600,7 +600,8 @@ func (s *server) updateSettings(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) issueAPITokenCertificate(w http.ResponseWriter, r *http.Request) {
-	if !s.blogEnabled {
+	application := tokenApplicationForRequest(r)
+	if application == blogApplication && !s.blogEnabled {
 		s.serveNotFound(w, r)
 		return
 	}
@@ -634,7 +635,7 @@ func (s *server) issueAPITokenCertificate(w http.ResponseWriter, r *http.Request
 	var tokenExpiresAt int64
 	if err := tx.QueryRow(
 		"SELECT expires_at FROM api_tokens WHERE id = ? AND application = ? AND revoked_at IS NULL AND expires_at > ?",
-		id, blogApplication, time.Now().Unix(),
+		id, application, time.Now().Unix(),
 	).Scan(&tokenExpiresAt); err != nil {
 		if err == sql.ErrNoRows {
 			writeJSON(w, http.StatusNotFound, map[string]string{"error": "active API token not found"})

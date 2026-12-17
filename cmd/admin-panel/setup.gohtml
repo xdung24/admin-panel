@@ -51,13 +51,13 @@
 
   <section id="phase4" hidden>
     <h2>App extensions</h2>
-    <p>Choose optional features for {{appName}}.</p>
+    <p>Projects is included as your ready-to-customize CRUD workspace. Choose additional features for {{appName}}.</p>
     <form id="extensionsForm">
       <label class="setting-option">
         <input id="enableOperators" name="enable_operators" type="checkbox">
         Enable Operators
       </label>
-      <p class="muted">Create and manage operator accounts with restricted secret path access.</p>
+      <p class="muted">Operators manage their own projects. Administrators can also grant access to application records.</p>
       <label class="setting-option">
         <input id="enableBackup" name="enable_backup" type="checkbox">
         Enable Backup
@@ -67,7 +67,7 @@
         <input id="enableBlog" name="enable_blog" type="checkbox">
         Enable Blog
       </label>
-      <p class="muted">Add administrator-managed blog posts stored as encrypted, versioned secrets.</p>
+      <p class="muted">Add administrator-managed blog posts stored as encrypted, versioned records.</p>
       <button type="submit">Enable selected extensions</button>
       <button id="skipExtensions" type="button" class="button button-outline">Skip for now</button>
     </form>
